@@ -1,7 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { rawClient } from "@/lib/db/client";
 
-export type QuestionType = "SINGLE_CHOICE" | "MULTIPLE_CHOICE" | "TEXT" | "PAGE_BREAK";
+export type QuestionType =
+  | "SINGLE_CHOICE"
+  | "MULTIPLE_CHOICE"
+  | "TEXT"
+  | "NUMBER"
+  | "DATE"
+  | "PAGE_BREAK";
 
 export interface FormOption {
   id: string;
@@ -403,7 +409,14 @@ export function evaluateFormSubmission(
   let maxScore = 0;
 
   for (const q of form.questions) {
-    if (q.type === "TEXT" || q.type === "PAGE_BREAK") continue;
+    if (
+      q.type === "TEXT" ||
+      q.type === "NUMBER" ||
+      q.type === "DATE" ||
+      q.type === "PAGE_BREAK"
+    ) {
+      continue;
+    }
 
     const validOptions = (q.options || []).filter((o) => o.label.trim().length > 0);
 

@@ -42,7 +42,8 @@ export async function POST(
         let isCorrect = false;
         let correctAnswerText = "";
 
-        if (q.type === "TEXT") {
+        const isDirectInput = q.type === "TEXT" || q.type === "NUMBER" || q.type === "DATE";
+        if (isDirectInput) {
           userAnswerText = String(rawAns || "No answer provided");
         } else if (q.type === "SINGLE_CHOICE") {
           const selectedOpt = q.options.find((o) => o.id === rawAns);
@@ -67,19 +68,19 @@ export async function POST(
             correctOpts.every((co) => selectedIds.includes(co.id));
         }
 
-        const bg = !form.scoringEnabled || q.type === "TEXT"
+        const bg = !form.scoringEnabled || isDirectInput
           ? "#F8FAFC"
           : isCorrect
           ? "#ECFDF5"
           : "#FFF1F2";
-        const border = !form.scoringEnabled || q.type === "TEXT"
+        const border = !form.scoringEnabled || isDirectInput
           ? "#E2E8F0"
           : isCorrect
           ? "#A7F3D0"
           : "#FECDD3";
 
         const correctHtml =
-          form.scoringEnabled && q.type !== "TEXT" && !isCorrect && correctAnswerText
+          form.scoringEnabled && !isDirectInput && !isCorrect && correctAnswerText
             ? `<div style="margin-top:6px;font-size:12px;color:#047857;font-weight:600;">Correct Answer: ${escapeHtml(correctAnswerText)}</div>`
             : "";
 

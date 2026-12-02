@@ -150,7 +150,13 @@ export default function AdminFormsPage() {
   // Total of all numbers mentioned in Option Score across all questions
   const totalOptionScoreSum = useMemo(() => {
     return questions
-      .filter((q) => q.type !== "PAGE_BREAK" && q.type !== "TEXT")
+      .filter(
+        (q) =>
+          q.type !== "PAGE_BREAK" &&
+          q.type !== "TEXT" &&
+          q.type !== "NUMBER" &&
+          q.type !== "DATE"
+      )
       .reduce(
         (sum, q) =>
           sum +
@@ -172,6 +178,8 @@ export default function AdminFormsPage() {
       (q) =>
         q.type !== "PAGE_BREAK" &&
         q.type !== "TEXT" &&
+        q.type !== "NUMBER" &&
+        q.type !== "DATE" &&
         (q.options || []).some(
           (o) => !o.label.trim() && Number(o.score || 0) !== 0
         )
@@ -249,7 +257,14 @@ export default function AdminFormsPage() {
       if (scoringEnabled) {
         for (let i = 0; i < questions.length; i++) {
           const q = questions[i];
-          if (q.type === "PAGE_BREAK" || q.type === "TEXT") continue;
+          if (
+            q.type === "PAGE_BREAK" ||
+            q.type === "TEXT" ||
+            q.type === "NUMBER" ||
+            q.type === "DATE"
+          ) {
+            continue;
+          }
           const badOptIdx = (q.options || []).findIndex(
             (o) => !o.label.trim() && Number(o.score || 0) !== 0
           );
@@ -419,7 +434,7 @@ export default function AdminFormsPage() {
     let isCorrect = false;
     let correctAnswerText = "";
 
-    if (q.type === "TEXT") {
+    if (q.type === "TEXT" || q.type === "NUMBER" || q.type === "DATE") {
       userAnswerText = String(rawAns || "Not answered");
     } else if (q.type === "SINGLE_CHOICE") {
       const selectedOpt = q.options.find((o) => o.id === rawAns);
@@ -1163,7 +1178,11 @@ export default function AdminFormsPage() {
                 .map((q, idx) => {
                 const { userAnswerText, isCorrect, correctAnswerText } =
                   evaluateQuestionDisplay(q, selectedEntry, activeEntriesForm);
-                const scoredChoice = activeEntriesForm.scoringEnabled && q.type !== "TEXT";
+                const scoredChoice =
+                  activeEntriesForm.scoringEnabled &&
+                  q.type !== "TEXT" &&
+                  q.type !== "NUMBER" &&
+                  q.type !== "DATE";
 
                 return (
                   <div

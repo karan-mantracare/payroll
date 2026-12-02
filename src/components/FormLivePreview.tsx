@@ -127,6 +127,22 @@ export default function FormLivePreview({
                     placeholder="Enter your answer..."
                     className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-xs"
                   />
+                ) : q.type === "NUMBER" ? (
+                  <input
+                    type="number"
+                    inputMode="decimal"
+                    value={String(activeAnswers[q.id] || "")}
+                    onChange={(e) => setAnswer(q.id, e.target.value)}
+                    placeholder="Enter a number..."
+                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-xs"
+                  />
+                ) : q.type === "DATE" ? (
+                  <input
+                    type="date"
+                    value={String(activeAnswers[q.id] || "")}
+                    onChange={(e) => setAnswer(q.id, e.target.value)}
+                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-xs"
+                  />
                 ) : q.type === "SINGLE_CHOICE" ? (
                   <div className="space-y-1.5">
                     {validOptions.map((opt) => (

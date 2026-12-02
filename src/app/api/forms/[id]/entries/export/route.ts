@@ -37,7 +37,9 @@ export async function GET(
     const rows = entries.map((entry) => {
       const answerCols = realQuestions.map((q) => {
         const ans = entry.answers[q.id];
-        if (q.type === "TEXT") return String(ans || "");
+        if (q.type === "TEXT" || q.type === "NUMBER" || q.type === "DATE") {
+          return String(ans || "");
+        }
         if (Array.isArray(ans)) {
           return ans
             .map((optId) => q.options.find((o) => o.id === optId)?.label || optId)

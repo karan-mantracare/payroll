@@ -47,7 +47,13 @@ function ColumnTooltip({ text }: { text: string }) {
   );
 }
 
-export type QuestionType = "SINGLE_CHOICE" | "MULTIPLE_CHOICE" | "TEXT" | "PAGE_BREAK";
+export type QuestionType =
+  | "SINGLE_CHOICE"
+  | "MULTIPLE_CHOICE"
+  | "TEXT"
+  | "NUMBER"
+  | "DATE"
+  | "PAGE_BREAK";
 
 export interface FormOption {
   id: string;
@@ -199,6 +205,8 @@ export default function FormQuestionsSpreadsheet({
     const v = raw.trim().toLowerCase();
     if (v.includes("page")) return "PAGE_BREAK";
     if (v.includes("multi")) return "MULTIPLE_CHOICE";
+    if (v === "number" || v.includes("numeric")) return "NUMBER";
+    if (v === "date") return "DATE";
     if (v === "text" || v.includes("short")) return "TEXT";
     return "SINGLE_CHOICE";
   };
@@ -469,6 +477,8 @@ export default function FormQuestionsSpreadsheet({
           (q) =>
             q.type !== "PAGE_BREAK" &&
             q.type !== "TEXT" &&
+            q.type !== "NUMBER" &&
+            q.type !== "DATE" &&
             (q.options || []).some((o) => !o.label.trim() && Number(o.score || 0) !== 0)
         ) && (
           <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-300 dark:border-rose-800 flex items-center gap-2 text-xs text-rose-700 dark:text-rose-200 font-semibold">
@@ -497,7 +507,7 @@ export default function FormQuestionsSpreadsheet({
               <th className="py-2 px-3 border-r border-slate-300 dark:border-slate-700 text-left font-bold text-slate-700 dark:text-slate-200 w-36">
                 <span className="inline-flex items-center">
                   Type
-                  <ColumnTooltip text="Choose Single Choice (radio), Multiple Choice (checkboxes), or Text (open answer)." />
+                  <ColumnTooltip text="Choose Single Choice, Multiple Choice, Text, Number (numbers only), or Date (date picker)." />
                 </span>
               </th>
               <th className="py-2 px-2.5 border-r border-slate-300 dark:border-slate-700 text-center font-bold text-slate-700 dark:text-slate-200 w-24">
@@ -667,6 +677,8 @@ export default function FormQuestionsSpreadsheet({
                       <option value="SINGLE_CHOICE">Single Choice</option>
                       <option value="MULTIPLE_CHOICE">Multiple Choice</option>
                       <option value="TEXT">Text</option>
+                      <option value="NUMBER">Number</option>
+                      <option value="DATE">Date</option>
                     </select>
                   </td>
 
@@ -686,13 +698,19 @@ export default function FormQuestionsSpreadsheet({
                   {/* Option Columns */}
                   {optionHeaders.map((_, oIdx) => {
                     const opt = q.options?.[oIdx] || { id: "", label: "", score: 0 };
+                    const isDirectInput =
+                      q.type === "TEXT" || q.type === "NUMBER" || q.type === "DATE";
+                    const directTypeLabel =
+                      q.type === "NUMBER" ? "Number" : q.type === "DATE" ? "Date" : "Text";
                     return (
                       <td
                         key={`opt-c-${q.id}-${oIdx}`}
                         className="p-1 border-r border-slate-200 dark:border-slate-800"
                       >
-                        {q.type === "TEXT" ? (
-                          <span className="px-2 text-[11px] text-slate-400 italic">N/A (Text)</span>
+                        {isDirectInput ? (
+                          <span className="px-2 text-[11px] text-slate-400 italic">
+                            N/A ({directTypeLabel})
+                          </span>
                         ) : (
                           <input
                             type="text"
@@ -713,8 +731,10 @@ export default function FormQuestionsSpreadsheet({
                   {scoringEnabled &&
                     optionHeaders.map((_, oIdx) => {
                       const opt = q.options?.[oIdx] || { id: "", label: "", score: 0 };
+                      const isDirectInput =
+                        q.type === "TEXT" || q.type === "NUMBER" || q.type === "DATE";
                       const hasBlankOptionScoreError =
-                        q.type !== "TEXT" && !opt.label.trim() && Number(opt.score || 0) !== 0;
+                        !isDirectInput && !opt.label.trim() && Number(opt.score || 0) !== 0;
                       return (
                         <td
                           key={`score-c-${q.id}-${oIdx}`}
@@ -724,7 +744,7 @@ export default function FormQuestionsSpreadsheet({
                               : "bg-[#EBF7FF]/25 dark:bg-[#36B4FF]/5"
                           }`}
                         >
-                          {q.type === "TEXT" ? (
+                          {isDirectInput ? (
                             <span className="px-2 text-[11px] text-slate-400 italic">--</span>
                           ) : (
                             <input
