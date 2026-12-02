@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { Plus, Split, Trash2, Columns, Copy, Check } from "lucide-react";
+import { Plus, Split, Trash2, Columns, Copy, Check, GripVertical } from "lucide-react";
 
 export type QuestionType = "SINGLE_CHOICE" | "MULTIPLE_CHOICE" | "TEXT" | "PAGE_BREAK";
 
@@ -49,6 +49,8 @@ export default function FormQuestionsSpreadsheet({
     Array.from({ length: maxOptionsCount }, (_, i) => `Option ${i + 1}`)
   );
   const [copiedGrid, setCopiedGrid] = useState(false);
+  const [draggedRowIdx, setDraggedRowIdx] = useState<number | null>(null);
+  const [dragOverRowIdx, setDragOverRowIdx] = useState<number | null>(null);
 
   // Ensure optionHeaders grows if loaded form has more options
   if (optionHeaders.length < maxOptionsCount) {
@@ -125,7 +127,25 @@ export default function FormQuestionsSpreadsheet({
   };
 
   const removeRow = (qId: string) => {
-    onChange(questions.filter((q) => q.id !== qId));
+    onChange(
+      questions
+        .filter((q) => q.id !== qId)
+        .map((q, idx) => ({ ...q, sortOrder: idx + 1 }))
+    );
+  };
+
+  const handleDropRow = (targetIdx: number) => {
+    if (draggedRowIdx === null || draggedRowIdx === targetIdx) {
+      setDraggedRowIdx(null);
+      setDragOverRowIdx(null);
+      return;
+    }
+    const next = [...questions];
+    const [moved] = next.splice(draggedRowIdx, 1);
+    next.splice(targetIdx, 0, moved);
+    onChange(next.map((q, idx) => ({ ...q, sortOrder: idx + 1 })));
+    setDraggedRowIdx(null);
+    setDragOverRowIdx(null);
   };
 
   const normalizeType = (raw: string): QuestionType => {
@@ -159,11 +179,11 @@ export default function FormQuestionsSpreadsheet({
     let neededOptionCols = optionHeaders.length;
     for (const row of matrix) {
       const maxCol = startColIdx + row.length - 1;
-      if (!scoringEnabled && maxCol >= 3) {
-        neededOptionCols = Math.max(neededOptionCols, maxCol - 2);
-      } else if (scoringEnabled && maxCol >= 3) {
-        // Columns 3..(3+N-1) are Options, (3+N)..(3+2N-1) are Scores
-        const span = maxCol - 2;
+      if (!scoringEnabled && maxCol >= 2) {
+        neededOptionCols = Math.max(neededOptionCols, maxCol - 1);
+      } else if (scoringEnabled && maxCol >= 2) {
+        // Columns 2..(2+N-1) are Options, (2+N)..(2+2N-1) are Scores
+        const span = maxCol - 1;
         if (span > optionHeaders.length * 2) {
           neededOptionCols = Math.max(neededOptionCols, Math.ceil(span / 2));
         }
@@ -210,19 +230,14 @@ export default function FormQuestionsSpreadsheet({
         const val = cells[c];
 
         if (colIdx === 0) {
-          const parsedOrder = Number(val);
-          if (!isNaN(parsedOrder) && val !== "") {
-            targetRow.sortOrder = parsedOrder;
-          }
-        } else if (colIdx === 1) {
           targetRow.text = val;
-        } else if (colIdx === 2) {
+        } else if (colIdx === 1) {
           targetRow.type = normalizeType(val);
-        } else if (colIdx >= 3 && colIdx < 3 + neededOptionCols) {
-          const optIdx = colIdx - 3;
+        } else if (colIdx >= 2 && colIdx < 2 + neededOptionCols) {
+          const optIdx = colIdx - 2;
           targetRow.options[optIdx].label = val;
-        } else if (scoringEnabled && colIdx >= 3 + neededOptionCols) {
-          const scoreIdx = colIdx - (3 + neededOptionCols);
+        } else if (scoringEnabled && colIdx >= 2 + neededOptionCols) {
+          const scoreIdx = colIdx - (2 + neededOptionCols);
           if (scoreIdx < neededOptionCols) {
             targetRow.options[scoreIdx].score = Number(val) || 0;
           }
@@ -230,33 +245,26 @@ export default function FormQuestionsSpreadsheet({
       }
     }
 
-    onChange(nextQuestions);
+    onChange(nextQuestions.map((q, idx) => ({ ...q, sortOrder: idx + 1 })));
   };
 
   const handleCopyGrid = async () => {
     const headerCols = [
-      "Sort Order",
       "Questions",
       "Type",
       ...optionHeaders,
       ...(scoringEnabled ? optionHeaders.map((h, i) => `${h || `Option ${i + 1}`} Score`) : []),
     ];
 
-    const bodyLines = questions.map((q, idx) => {
+    const bodyLines = questions.map((q) => {
       if (q.type === "PAGE_BREAK") {
-        return [String(q.sortOrder ?? idx + 1), "--- PAGE BREAK ---", "PAGE_BREAK"].join("\t");
+        return ["--- PAGE BREAK ---", "PAGE_BREAK"].join("\t");
       }
       const optLabels = optionHeaders.map((_, i) => q.options?.[i]?.label || "");
       const optScores = scoringEnabled
         ? optionHeaders.map((_, i) => String(q.options?.[i]?.score ?? 0))
         : [];
-      return [
-        String(q.sortOrder ?? idx + 1),
-        q.text,
-        q.type,
-        ...optLabels,
-        ...optScores,
-      ].join("\t");
+      return [q.text, q.type, ...optLabels, ...optScores].join("\t");
     });
 
     const tsv = [headerCols.join("\t"), ...bodyLines].join("\n");
@@ -315,11 +323,8 @@ export default function FormQuestionsSpreadsheet({
         <table className="border-collapse text-xs whitespace-nowrap w-max min-w-full">
           <thead className="sticky top-0 z-10 bg-slate-100 dark:bg-slate-800 border-b border-slate-300 dark:border-slate-700">
             <tr>
-              <th className="py-2 px-2.5 border-r border-slate-300 dark:border-slate-700 text-center font-bold text-slate-500 w-10">
-                #
-              </th>
-              <th className="py-2 px-3 border-r border-slate-300 dark:border-slate-700 text-left font-bold text-slate-700 dark:text-slate-200 w-24">
-                Sort Order
+              <th className="py-2 px-2.5 border-r border-slate-300 dark:border-slate-700 text-center font-bold text-slate-500 w-14">
+                Move
               </th>
               <th className="py-2 px-3 border-r border-slate-300 dark:border-slate-700 text-left font-bold text-slate-700 dark:text-slate-200 min-w-[280px]">
                 Questions
@@ -362,25 +367,35 @@ export default function FormQuestionsSpreadsheet({
           <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
             {questions.map((q, rIdx) => {
               const isPageBreak = q.type === "PAGE_BREAK";
+              const isDragOver = dragOverRowIdx === rIdx && draggedRowIdx !== rIdx;
 
               if (isPageBreak) {
                 return (
                   <tr
                     key={q.id}
-                    className="bg-amber-50/70 dark:bg-amber-950/20"
+                    draggable
+                    onDragStart={() => setDraggedRowIdx(rIdx)}
+                    onDragOver={(e) => {
+                      e.preventDefault();
+                      setDragOverRowIdx(rIdx);
+                    }}
+                    onDrop={() => handleDropRow(rIdx)}
+                    onDragEnd={() => {
+                      setDraggedRowIdx(null);
+                      setDragOverRowIdx(null);
+                    }}
+                    className={`bg-amber-50/70 dark:bg-amber-950/20 transition ${
+                      isDragOver ? "ring-2 ring-inset ring-[#36B4FF]" : ""
+                    }`}
                   >
-                    <td className="py-2 px-2.5 border-r border-slate-200 dark:border-slate-800 text-center font-mono text-slate-400">
-                      {rIdx + 1}
-                    </td>
-                    <td className="py-1.5 px-2 border-r border-slate-200 dark:border-slate-800">
-                      <input
-                        type="number"
-                        value={q.sortOrder ?? rIdx + 1}
-                        onChange={(e) =>
-                          updateQuestion(q.id, { sortOrder: Number(e.target.value) })
-                        }
-                        className="w-16 px-2 py-1 bg-white dark:bg-slate-900 border border-amber-200 dark:border-amber-800 rounded text-xs font-mono text-center"
-                      />
+                    <td
+                      className="py-2 px-2.5 border-r border-slate-200 dark:border-slate-800 text-center font-mono text-slate-500 cursor-grab active:cursor-grabbing"
+                      title="Drag to move row"
+                    >
+                      <span className="inline-flex items-center gap-1">
+                        <GripVertical className="w-3.5 h-3.5 text-amber-600" />
+                        {rIdx + 1}
+                      </span>
                     </td>
                     <td
                       colSpan={2 + optionHeaders.length + (scoringEnabled ? optionHeaders.length : 0)}
@@ -406,31 +421,40 @@ export default function FormQuestionsSpreadsheet({
               }
 
               return (
-                <tr key={q.id} className="hover:bg-slate-50/60 dark:hover:bg-slate-800/30">
-                  <td className="py-1.5 px-2.5 border-r border-slate-200 dark:border-slate-800 text-center font-mono text-slate-400 bg-slate-50/60 dark:bg-slate-800/40">
-                    {rIdx + 1}
+                <tr
+                  key={q.id}
+                  draggable
+                  onDragStart={() => setDraggedRowIdx(rIdx)}
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    setDragOverRowIdx(rIdx);
+                  }}
+                  onDrop={() => handleDropRow(rIdx)}
+                  onDragEnd={() => {
+                    setDraggedRowIdx(null);
+                    setDragOverRowIdx(null);
+                  }}
+                  className={`hover:bg-slate-50/60 dark:hover:bg-slate-800/30 transition ${
+                    isDragOver ? "ring-2 ring-inset ring-[#36B4FF]" : ""
+                  }`}
+                >
+                  <td
+                    className="py-1.5 px-2.5 border-r border-slate-200 dark:border-slate-800 text-center font-mono text-slate-400 bg-slate-50/60 dark:bg-slate-800/40 cursor-grab active:cursor-grabbing"
+                    title="Drag to move row"
+                  >
+                    <span className="inline-flex items-center gap-1">
+                      <GripVertical className="w-3.5 h-3.5 text-slate-400" />
+                      {rIdx + 1}
+                    </span>
                   </td>
 
-                  {/* Column 1: Sort Order */}
-                  <td className="p-1 border-r border-slate-200 dark:border-slate-800">
-                    <input
-                      type="number"
-                      value={q.sortOrder ?? rIdx + 1}
-                      onPaste={(e) => handleCellPaste(e, rIdx, 0)}
-                      onChange={(e) =>
-                        updateQuestion(q.id, { sortOrder: Number(e.target.value) })
-                      }
-                      className="w-full px-2 py-1.5 bg-transparent focus:bg-white dark:focus:bg-slate-950 rounded text-xs font-mono text-center focus:outline-none focus:ring-1 focus:ring-[#36B4FF]"
-                    />
-                  </td>
-
-                  {/* Column 2: Questions */}
+                  {/* Column 1: Questions */}
                   <td className="p-1 border-r border-slate-200 dark:border-slate-800">
                     <input
                       type="text"
                       required
                       value={q.text}
-                      onPaste={(e) => handleCellPaste(e, rIdx, 1)}
+                      onPaste={(e) => handleCellPaste(e, rIdx, 0)}
                       onChange={(e) => updateQuestion(q.id, { text: e.target.value })}
                       placeholder="Type question here..."
                       className="w-full min-w-[270px] px-2.5 py-1.5 bg-transparent focus:bg-white dark:focus:bg-slate-950 rounded text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-[#36B4FF]"
@@ -441,7 +465,7 @@ export default function FormQuestionsSpreadsheet({
                   <td className="p-1 border-r border-slate-200 dark:border-slate-800">
                     <select
                       value={q.type}
-                      onPaste={(e) => handleCellPaste(e, rIdx, 2)}
+                      onPaste={(e) => handleCellPaste(e, rIdx, 1)}
                       onChange={(e) =>
                         updateQuestion(q.id, { type: e.target.value as QuestionType })
                       }
@@ -467,7 +491,7 @@ export default function FormQuestionsSpreadsheet({
                           <input
                             type="text"
                             value={opt.label}
-                            onPaste={(e) => handleCellPaste(e, rIdx, 3 + oIdx)}
+                            onPaste={(e) => handleCellPaste(e, rIdx, 2 + oIdx)}
                             onChange={(e) =>
                               updateOption(q.id, oIdx, { label: e.target.value })
                             }
@@ -495,7 +519,7 @@ export default function FormQuestionsSpreadsheet({
                               type="number"
                               value={opt.score ?? 0}
                               onPaste={(e) =>
-                                handleCellPaste(e, rIdx, 3 + optionHeaders.length + oIdx)
+                                handleCellPaste(e, rIdx, 2 + optionHeaders.length + oIdx)
                               }
                               onChange={(e) =>
                                 updateOption(q.id, oIdx, {
