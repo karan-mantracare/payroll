@@ -21,6 +21,8 @@ export async function GET(
 
     const entries = await listFormEntries(id);
 
+    const realQuestions = form.questions.filter((q) => q.type !== "PAGE_BREAK");
+
     const headers = [
       "Entry ID",
       "Respondent Name",
@@ -29,11 +31,11 @@ export async function GET(
       "Max Score",
       "Result",
       "Submitted At",
-      ...form.questions.map((q, idx) => `Q${idx + 1}: ${q.text}`),
+      ...realQuestions.map((q, idx) => `Q${idx + 1}: ${q.text}`),
     ];
 
     const rows = entries.map((entry) => {
-      const answerCols = form.questions.map((q) => {
+      const answerCols = realQuestions.map((q) => {
         const ans = entry.answers[q.id];
         if (q.type === "TEXT") return String(ans || "");
         if (Array.isArray(ans)) {

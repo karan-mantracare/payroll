@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { rawClient } from "@/lib/db/client";
 
-export type QuestionType = "SINGLE_CHOICE" | "MULTIPLE_CHOICE" | "TEXT";
+export type QuestionType = "SINGLE_CHOICE" | "MULTIPLE_CHOICE" | "TEXT" | "PAGE_BREAK";
 
 export interface FormOption {
   id: string;
@@ -11,6 +11,7 @@ export interface FormOption {
 
 export interface FormQuestion {
   id: string;
+  sortOrder?: number;
   text: string;
   type: QuestionType;
   options: FormOption[];
@@ -401,7 +402,7 @@ export function evaluateFormSubmission(
   let maxScore = 0;
 
   for (const q of form.questions) {
-    if (q.type === "TEXT") continue;
+    if (q.type === "TEXT" || q.type === "PAGE_BREAK") continue;
 
     if (q.type === "SINGLE_CHOICE") {
       const maxOpt = q.options.reduce((m, o) => Math.max(m, Number(o.score || 0)), 0);
@@ -428,8 +429,13 @@ export function evaluateFormSubmission(
     }
   }
 
-  const passingThreshold = form.passingScore ?? 0;
-  const result = totalScore >= passingThreshold ? "PASS" : "FAIL";
+  const passingThreshold = form.passingScore;
+  const result =
+    passingThreshold === null || passingThreshold === undefined
+      ? "SUBMITTED"
+      : totalScore >= passingThreshold
+      ? "PASS"
+      : "FAIL";
   return { totalScore, maxScore, result };
 }
 

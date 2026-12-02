@@ -14,26 +14,15 @@ import {
   Pencil,
   Plus,
   Send,
-  Trash2,
   X,
   XCircle,
   ArrowLeft,
+  MonitorPlay,
 } from "lucide-react";
-
-type QuestionType = "SINGLE_CHOICE" | "MULTIPLE_CHOICE" | "TEXT";
-
-interface FormOption {
-  id: string;
-  label: string;
-  score: number;
-}
-
-interface FormQuestion {
-  id: string;
-  text: string;
-  type: QuestionType;
-  options: FormOption[];
-}
+import FormQuestionsSpreadsheet, {
+  FormQuestion,
+} from "@/components/FormQuestionsSpreadsheet";
+import FormLivePreview from "@/components/FormLivePreview";
 
 interface OrgForm {
   id: string;
@@ -79,15 +68,17 @@ export default function AdminFormsPage() {
   const [selectedOrgFilter, setSelectedOrgFilter] = useState<string>("ALL");
   const [loading, setLoading] = useState(true);
 
-  // Create / Edit Form Modal
+  // Create / Edit Form Right Drawer (50-60% width)
   const [showFormModal, setShowFormModal] = useState(false);
+  const [drawerMode, setDrawerMode] = useState<"builder" | "preview">("builder");
   const [editingFormId, setEditingFormId] = useState<string | null>(null);
   const [formTitle, setFormTitle] = useState("");
   const [formCategory, setFormCategory] = useState("CORPORATE");
   const [formOrgId, setFormOrgId] = useState("org_mc_global");
   const [formDescription, setFormDescription] = useState("");
   const [scoringEnabled, setScoringEnabled] = useState(false);
-  const [passingScore, setPassingScore] = useState<number>(5);
+  const [passFailEnabled, setPassFailEnabled] = useState(false);
+  const [passingScore, setPassingScore] = useState<number>(0);
   const [questions, setQuestions] = useState<FormQuestion[]>([]);
   const [savingForm, setSavingForm] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
@@ -153,8 +144,21 @@ export default function AdminFormsPage() {
     [forms]
   );
 
+  // Total of all numbers mentioned in Option Score across all questions
+  const totalOptionScoreSum = useMemo(() => {
+    return questions
+      .filter((q) => q.type !== "PAGE_BREAK" && q.type !== "TEXT")
+      .reduce(
+        (sum, q) =>
+          sum +
+          (q.options || []).reduce((s, o) => s + (Number(o.score) || 0), 0),
+        0
+      );
+  }, [questions]);
+
   const openCreateModal = () => {
     setEditingFormId(null);
+    setDrawerMode("builder");
     setFormTitle("");
     setFormCategory("CORPORATE");
     setFormOrgId(
@@ -164,10 +168,12 @@ export default function AdminFormsPage() {
     );
     setFormDescription("");
     setScoringEnabled(false);
-    setPassingScore(5);
+    setPassFailEnabled(false);
+    setPassingScore(0);
     setQuestions([
       {
         id: makeId("q"),
+        sortOrder: 1,
         text: "",
         type: "SINGLE_CHOICE",
         options: [
@@ -182,13 +188,20 @@ export default function AdminFormsPage() {
 
   const openEditModal = (f: OrgForm) => {
     setEditingFormId(f.id);
+    setDrawerMode("builder");
     setFormTitle(f.title);
     setFormCategory(f.category);
     setFormOrgId(f.organizationId);
     setFormDescription(f.description);
     setScoringEnabled(f.scoringEnabled);
+    setPassFailEnabled(f.scoringEnabled && f.passingScore !== null && f.passingScore !== undefined);
     setPassingScore(f.passingScore ?? 0);
-    setQuestions(JSON.parse(JSON.stringify(f.questions || [])));
+    setQuestions(
+      JSON.parse(JSON.stringify(f.questions || [])).map((q: FormQuestion, idx: number) => ({
+        ...q,
+        sortOrder: q.sortOrder ?? idx + 1,
+      }))
+    );
     setFormError(null);
     setShowFormModal(true);
   };
@@ -199,13 +212,14 @@ export default function AdminFormsPage() {
     setFormError(null);
 
     try {
+      const clampedPass = Math.min(Math.max(0, Number(passingScore) || 0), totalOptionScoreSum);
       const payload = {
         title: formTitle.trim(),
         category: formCategory.trim() || "CORPORATE",
         organizationId: formOrgId,
         description: formDescription.trim(),
         scoringEnabled,
-        passingScore: scoringEnabled ? Number(passingScore) : null,
+        passingScore: scoringEnabled && passFailEnabled ? clampedPass : null,
         questions,
       };
 
@@ -224,8 +238,12 @@ export default function AdminFormsPage() {
         throw new Error(json.error || "Failed to save form");
       }
 
-      setShowFormModal(false);
+      if (json.form?.id) {
+        setEditingFormId(json.form.id);
+      }
       await loadData();
+      // Show Live Preview right after adding/saving the form
+      setDrawerMode("preview");
     } catch (err: any) {
       setFormError(err.message);
     } finally {
@@ -646,325 +664,239 @@ export default function AdminFormsPage() {
         </div>
       )}
 
-      {/* Create / Edit Form Modal */}
+      {/* Create / Edit Form Right Side Drawer (50-60% width, scrollable X & Y) */}
       {showFormModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl w-full max-w-3xl max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
-            <div className="px-6 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
-              <h2 className="text-base font-bold text-[#293381] dark:text-white">
-                {editingFormId ? "Edit Form" : "Create New Form"}
-              </h2>
+        <div className="fixed inset-0 z-50 flex justify-end">
+          <div
+            className="fixed inset-0 bg-black/50 backdrop-blur-xs"
+            onClick={() => setShowFormModal(false)}
+          />
+          <div className="relative z-10 w-full md:w-[60%] h-full bg-white dark:bg-slate-900 border-l border-slate-200 dark:border-slate-800 flex flex-col shadow-2xl animate-in slide-in-from-right duration-200">
+            {/* Drawer Header */}
+            <div className="px-6 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-50/70 dark:bg-slate-900">
+              <div className="flex items-center gap-4">
+                <h2 className="text-base font-bold text-[#293381] dark:text-white">
+                  {editingFormId ? "Edit Form" : "Create New Form"}
+                </h2>
+                <div className="inline-flex rounded-lg bg-slate-200/70 dark:bg-slate-800 p-0.5 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => setDrawerMode("builder")}
+                    className={`px-3 py-1 rounded-md font-semibold transition ${
+                      drawerMode === "builder"
+                        ? "bg-white dark:bg-slate-900 text-[#293381] dark:text-[#36B4FF] shadow-xs"
+                        : "text-slate-600 dark:text-slate-400"
+                    }`}
+                  >
+                    Builder
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDrawerMode("preview")}
+                    className={`inline-flex items-center gap-1 px-3 py-1 rounded-md font-semibold transition ${
+                      drawerMode === "preview"
+                        ? "bg-white dark:bg-slate-900 text-[#293381] dark:text-[#36B4FF] shadow-xs"
+                        : "text-slate-600 dark:text-slate-400"
+                    }`}
+                  >
+                    <MonitorPlay className="w-3.5 h-3.5" />
+                    Preview
+                  </button>
+                </div>
+              </div>
               <button
                 type="button"
                 onClick={() => setShowFormModal(false)}
-                className="p-1 rounded-md text-slate-400 hover:text-slate-600 dark:hover:text-white"
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-200/70 dark:hover:bg-slate-800"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <form onSubmit={handleSaveForm} className="flex-1 overflow-y-auto p-6 space-y-5">
-              {formError && (
-                <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs">
-                  {formError}
-                </div>
-              )}
-
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <div className="sm:col-span-2">
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    Form Title *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={formTitle}
-                    onChange={(e) => setFormTitle(e.target.value)}
-                    placeholder="e.g. Q4 Compliance Assessment"
-                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-sm text-slate-900 dark:text-white"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    Category
-                  </label>
-                  <input
-                    type="text"
-                    value={formCategory}
-                    onChange={(e) => setFormCategory(e.target.value)}
-                    placeholder="CORPORATE"
-                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-sm font-mono uppercase text-slate-900 dark:text-white"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    Organization
-                  </label>
-                  <select
-                    value={formOrgId}
-                    onChange={(e) => setFormOrgId(e.target.value)}
-                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-sm text-slate-900 dark:text-white"
+            {drawerMode === "preview" ? (
+              <div className="flex-1 overflow-auto p-6 space-y-4">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">
+                    Live Form Preview (with Page Breaks &amp; Progress Bar)
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setDrawerMode("builder")}
+                    className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-semibold"
                   >
-                    {organizations.map((o) => (
-                      <option key={o.id} value={o.id}>
-                        {o.name}
-                      </option>
-                    ))}
-                  </select>
+                    Back to Builder
+                  </button>
                 </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    Description
-                  </label>
-                  <input
-                    type="text"
-                    value={formDescription}
-                    onChange={(e) => setFormDescription(e.target.value)}
-                    placeholder="Optional short description..."
-                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-sm text-slate-900 dark:text-white"
-                  />
-                </div>
+                <FormLivePreview
+                  title={formTitle}
+                  description={formDescription}
+                  questions={questions}
+                  readOnlyPreview
+                />
               </div>
+            ) : (
+              <form onSubmit={handleSaveForm} className="flex-1 overflow-auto p-6 space-y-5">
+                {formError && (
+                  <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs">
+                    {formError}
+                  </div>
+                )}
 
-              {/* Scoring & Pass/Fail Criteria */}
-              <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-3">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div className="flex items-center gap-2">
-                    <input
-                      id="scoring-toggle"
-                      type="checkbox"
-                      checked={scoringEnabled}
-                      onChange={(e) => setScoringEnabled(e.target.checked)}
-                      className="rounded text-[#293381] focus:ring-[#36B4FF] cursor-pointer"
-                    />
-                    <label
-                      htmlFor="scoring-toggle"
-                      className="text-xs font-bold text-slate-800 dark:text-slate-200 cursor-pointer"
-                    >
-                      Enable Scoring
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  <div className="sm:col-span-2">
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                      Form Title *
                     </label>
-                    <div className="relative group inline-flex items-center">
-                      <HelpCircle className="w-4 h-4 text-[#36B4FF] cursor-help" />
-                      <div className="hidden group-hover:block absolute left-6 top-0 z-20 w-72 p-2.5 rounded-lg bg-slate-900 text-white text-[11px] shadow-lg leading-relaxed">
-                        If you want one correct and wrong answer, set scoring on those options which are correct.
+                    <input
+                      type="text"
+                      required
+                      value={formTitle}
+                      onChange={(e) => setFormTitle(e.target.value)}
+                      placeholder="e.g. Q4 Compliance Assessment"
+                      className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-sm text-slate-900 dark:text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                      Category
+                    </label>
+                    <input
+                      type="text"
+                      value={formCategory}
+                      onChange={(e) => setFormCategory(e.target.value)}
+                      placeholder="CORPORATE"
+                      className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-sm font-mono uppercase text-slate-900 dark:text-white"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                      Organization
+                    </label>
+                    <select
+                      value={formOrgId}
+                      onChange={(e) => setFormOrgId(e.target.value)}
+                      className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-sm text-slate-900 dark:text-white"
+                    >
+                      {organizations.map((o) => (
+                        <option key={o.id} value={o.id}>
+                          {o.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                      Description
+                    </label>
+                    <input
+                      type="text"
+                      value={formDescription}
+                      onChange={(e) => setFormDescription(e.target.value)}
+                      placeholder="Optional short description..."
+                      className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-sm text-slate-900 dark:text-white"
+                    />
+                  </div>
+                </div>
+
+                {/* Scoring & Pass/Fail Criteria */}
+                <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-4">
+                    <div className="flex items-center gap-2">
+                      <input
+                        id="scoring-toggle"
+                        type="checkbox"
+                        checked={scoringEnabled}
+                        onChange={(e) => setScoringEnabled(e.target.checked)}
+                        className="rounded text-[#293381] focus:ring-[#36B4FF] cursor-pointer"
+                      />
+                      <label
+                        htmlFor="scoring-toggle"
+                        className="text-xs font-bold text-slate-800 dark:text-slate-200 cursor-pointer"
+                      >
+                        Enable Scoring
+                      </label>
+                      <div className="relative group inline-flex items-center">
+                        <HelpCircle className="w-4 h-4 text-[#36B4FF] cursor-help" />
+                        <div
+                          style={{ backgroundColor: "#0F172A", color: "#FFFFFF" }}
+                          className="hidden group-hover:block absolute left-6 top-0 z-50 w-72 p-2.5 rounded-lg text-[11px] shadow-xl leading-relaxed border border-slate-700 whitespace-normal"
+                        >
+                          If you want one correct and wrong answer, set scoring on those options which are correct.
+                        </div>
                       </div>
                     </div>
+
+                    {scoringEnabled && (
+                      <span className="text-[11px] font-mono font-bold text-[#293381] dark:text-[#36B4FF]">
+                        Total Option Score Sum: {totalOptionScoreSum}
+                      </span>
+                    )}
                   </div>
 
                   {scoringEnabled && (
-                    <div className="flex items-center gap-2">
-                      <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                        Pass / Fail Criteria (Min Passing Score):
+                    <div className="pt-2 border-t border-slate-200 dark:border-slate-700 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <label className="flex items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-200 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={passFailEnabled}
+                          onChange={(e) => setPassFailEnabled(e.target.checked)}
+                          className="rounded text-[#293381] focus:ring-[#36B4FF]"
+                        />
+                        <span>Do you want to mark Pass or Fail?</span>
                       </label>
-                      <input
-                        type="number"
-                        min="0"
-                        value={passingScore}
-                        onChange={(e) => setPassingScore(Number(e.target.value))}
-                        className="w-24 px-2.5 py-1 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-xs font-mono font-bold text-slate-900 dark:text-white"
-                      />
+
+                      {passFailEnabled && (
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs text-slate-600 dark:text-slate-300">
+                            Passing Score (0 – {totalOptionScoreSum}):
+                          </span>
+                          <input
+                            type="number"
+                            min={0}
+                            max={totalOptionScoreSum}
+                            value={passingScore}
+                            onChange={(e) => {
+                              const num = Number(e.target.value);
+                              if (isNaN(num)) return;
+                              setPassingScore(Math.min(Math.max(0, num), totalOptionScoreSum));
+                            }}
+                            className="w-24 px-2.5 py-1 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-xs font-mono font-bold text-slate-900 dark:text-white"
+                          />
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>
-                {scoringEnabled && (
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                    Tip: If you want one correct and wrong answer, set scoring on those options which are correct (e.g. 5 for correct, 0 for wrong).
-                  </p>
-                )}
-              </div>
 
-              {/* Questions Builder */}
-              <div className="space-y-3">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
-                    Questions ({questions.length})
-                  </h3>
+                {/* Handsontable-Style Questions & Options Spreadsheet */}
+                <FormQuestionsSpreadsheet
+                  questions={questions}
+                  onChange={setQuestions}
+                  scoringEnabled={scoringEnabled}
+                />
+
+                <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-200 dark:border-slate-800">
                   <button
                     type="button"
-                    onClick={() =>
-                      setQuestions((prev) => [
-                        ...prev,
-                        {
-                          id: makeId("q"),
-                          text: "",
-                          type: "SINGLE_CHOICE",
-                          options: [
-                            { id: makeId("opt"), label: "", score: 0 },
-                            { id: makeId("opt"), label: "", score: 0 },
-                          ],
-                        },
-                      ])
-                    }
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#EBF7FF] text-[#293381] dark:bg-[#36B4FF]/15 dark:text-[#36B4FF] text-xs font-semibold"
+                    onClick={() => setShowFormModal(false)}
+                    className="px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-semibold"
                   >
-                    <Plus className="w-3.5 h-3.5" /> Add Question
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={savingForm}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#293381] hover:bg-[#1F2664] text-white text-xs font-semibold transition disabled:opacity-50"
+                  >
+                    {savingForm && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                    {editingFormId ? "Save & Preview" : "Create & Preview"}
                   </button>
                 </div>
-
-                {questions.map((q, qIdx) => (
-                  <div
-                    key={q.id}
-                    className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 space-y-3 bg-white dark:bg-slate-900"
-                  >
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs font-bold text-slate-400">Q{qIdx + 1}.</span>
-                      <input
-                        type="text"
-                        required
-                        value={q.text}
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          setQuestions((prev) =>
-                            prev.map((item) => (item.id === q.id ? { ...item, text: val } : item))
-                          );
-                        }}
-                        placeholder="Enter question text..."
-                        className="flex-1 px-3 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs text-slate-900 dark:text-white"
-                      />
-                      <select
-                        value={q.type}
-                        onChange={(e) => {
-                          const val = e.target.value as QuestionType;
-                          setQuestions((prev) =>
-                            prev.map((item) => (item.id === q.id ? { ...item, type: val } : item))
-                          );
-                        }}
-                        className="px-2.5 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs text-slate-800 dark:text-white"
-                      >
-                        <option value="SINGLE_CHOICE">Single Choice</option>
-                        <option value="MULTIPLE_CHOICE">Multiple Choice</option>
-                        <option value="TEXT">Text</option>
-                      </select>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setQuestions((prev) => prev.filter((item) => item.id !== q.id))
-                        }
-                        className="p-1.5 text-slate-400 hover:text-rose-600"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </div>
-
-                    {q.type !== "TEXT" && (
-                      <div className="pl-6 space-y-2">
-                        {q.options.map((opt, oIdx) => (
-                          <div key={opt.id} className="flex items-center gap-2">
-                            <input
-                              type="text"
-                              required
-                              value={opt.label}
-                              onChange={(e) => {
-                                const val = e.target.value;
-                                setQuestions((prev) =>
-                                  prev.map((item) =>
-                                    item.id === q.id
-                                      ? {
-                                          ...item,
-                                          options: item.options.map((o) =>
-                                            o.id === opt.id ? { ...o, label: val } : o
-                                          ),
-                                        }
-                                      : item
-                                  )
-                                );
-                              }}
-                              placeholder={`Option ${oIdx + 1}`}
-                              className="flex-1 px-2.5 py-1 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs"
-                            />
-                            {scoringEnabled && (
-                              <div className="flex items-center gap-1">
-                                <span className="text-[10px] text-slate-400">Score:</span>
-                                <input
-                                  type="number"
-                                  value={opt.score}
-                                  onChange={(e) => {
-                                    const sc = Number(e.target.value);
-                                    setQuestions((prev) =>
-                                      prev.map((item) =>
-                                        item.id === q.id
-                                          ? {
-                                              ...item,
-                                              options: item.options.map((o) =>
-                                                o.id === opt.id ? { ...o, score: sc } : o
-                                              ),
-                                            }
-                                          : item
-                                      )
-                                    );
-                                  }}
-                                  className="w-16 px-2 py-1 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-mono"
-                                />
-                              </div>
-                            )}
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setQuestions((prev) =>
-                                  prev.map((item) =>
-                                    item.id === q.id
-                                      ? {
-                                          ...item,
-                                          options: item.options.filter((o) => o.id !== opt.id),
-                                        }
-                                      : item
-                                  )
-                                )
-                              }
-                              className="p-1 text-slate-400 hover:text-rose-600"
-                            >
-                              <X className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        ))}
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setQuestions((prev) =>
-                              prev.map((item) =>
-                                item.id === q.id
-                                  ? {
-                                      ...item,
-                                      options: [
-                                        ...item.options,
-                                        { id: makeId("opt"), label: "", score: 0 },
-                                      ],
-                                    }
-                                  : item
-                              )
-                            )
-                          }
-                          className="text-[11px] font-semibold text-[#293381] dark:text-[#36B4FF] hover:underline"
-                        >
-                          + Add Option
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                ))}
-              </div>
-
-              <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-200 dark:border-slate-800">
-                <button
-                  type="button"
-                  onClick={() => setShowFormModal(false)}
-                  className="px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-semibold"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={savingForm}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#293381] hover:bg-[#1F2664] text-white text-xs font-semibold transition disabled:opacity-50"
-                >
-                  {savingForm && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                  {editingFormId ? "Save Changes" : "Create Form"}
-                </button>
-              </div>
-            </form>
+              </form>
+            )}
           </div>
         </div>
       )}
@@ -1092,7 +1024,9 @@ export default function AdminFormsPage() {
 
             {/* Question-by-Question Breakdown */}
             <div className="flex-1 overflow-y-auto p-5 space-y-3">
-              {activeEntriesForm.questions.map((q, idx) => {
+              {activeEntriesForm.questions
+                .filter((q) => q.type !== "PAGE_BREAK")
+                .map((q, idx) => {
                 const { userAnswerText, isCorrect, correctAnswerText } =
                   evaluateQuestionDisplay(q, selectedEntry, activeEntriesForm);
                 const scoredChoice = activeEntriesForm.scoringEnabled && q.type !== "TEXT";
@@ -1165,62 +1099,15 @@ export default function AdminFormsPage() {
                 </div>
               </div>
 
-              {fillForm.questions.map((q, idx) => (
-                <div key={q.id} className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 space-y-2">
-                  <div className="text-xs font-semibold text-slate-900 dark:text-white">
-                    Q{idx + 1}. {q.text}
-                  </div>
-                  {q.type === "TEXT" ? (
-                    <input
-                      type="text"
-                      value={String(fillAnswers[q.id] || "")}
-                      onChange={(e) =>
-                        setFillAnswers((prev) => ({ ...prev, [q.id]: e.target.value }))
-                      }
-                      className="w-full px-3 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-xs"
-                    />
-                  ) : q.type === "SINGLE_CHOICE" ? (
-                    <div className="space-y-1.5">
-                      {q.options.map((opt) => (
-                        <label key={opt.id} className="flex items-center gap-2 text-xs cursor-pointer">
-                          <input
-                            type="radio"
-                            name={q.id}
-                            checked={fillAnswers[q.id] === opt.id}
-                            onChange={() =>
-                              setFillAnswers((prev) => ({ ...prev, [q.id]: opt.id }))
-                            }
-                          />
-                          <span>{opt.label}</span>
-                        </label>
-                      ))}
-                    </div>
-                  ) : (
-                    <div className="space-y-1.5">
-                      {q.options.map((opt) => {
-                        const arr = Array.isArray(fillAnswers[q.id])
-                          ? (fillAnswers[q.id] as string[])
-                          : [];
-                        return (
-                          <label key={opt.id} className="flex items-center gap-2 text-xs cursor-pointer">
-                            <input
-                              type="checkbox"
-                              checked={arr.includes(opt.id)}
-                              onChange={(e) => {
-                                const next = e.target.checked
-                                  ? [...arr, opt.id]
-                                  : arr.filter((id) => id !== opt.id);
-                                setFillAnswers((prev) => ({ ...prev, [q.id]: next }));
-                              }}
-                            />
-                            <span>{opt.label}</span>
-                          </label>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-              ))}
+              <FormLivePreview
+                title={fillForm.title}
+                description={fillForm.description}
+                questions={fillForm.questions}
+                answers={fillAnswers}
+                onAnswerChange={(qId, val) =>
+                  setFillAnswers((prev) => ({ ...prev, [qId]: val }))
+                }
+              />
 
               <div className="flex justify-end gap-2 pt-3 border-t border-slate-200 dark:border-slate-800">
                 <button

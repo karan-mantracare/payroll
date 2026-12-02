@@ -35,6 +35,7 @@ export async function POST(
     }
 
     const questionBlocks = form.questions
+      .filter((q) => q.type !== "PAGE_BREAK")
       .map((q, idx) => {
         const rawAns = entry.answers[q.id];
         let userAnswerText = "No answer provided";
