@@ -1,7 +1,21 @@
 "use client";
 
 import React, { useState } from "react";
-import { Plus, Split, Trash2, Columns, Copy, Check, GripVertical, Eraser, AlertTriangle } from "lucide-react";
+import { Plus, Split, Trash2, Columns, Copy, Check, GripVertical, Eraser, AlertTriangle, HelpCircle } from "lucide-react";
+
+function ColumnTooltip({ text }: { text: string }) {
+  return (
+    <span className="relative group inline-flex items-center ml-1 align-middle">
+      <HelpCircle className="w-3.5 h-3.5 text-[#36B4FF] cursor-help shrink-0" />
+      <span
+        style={{ backgroundColor: "#0F172A", color: "#FFFFFF" }}
+        className="hidden group-hover:block absolute left-0 top-full mt-1.5 z-50 w-56 p-2 rounded-lg text-[11px] font-normal shadow-xl leading-snug border border-slate-700 whitespace-normal text-left"
+      >
+        {text}
+      </span>
+    </span>
+  );
+}
 
 export type QuestionType = "SINGLE_CHOICE" | "MULTIPLE_CHOICE" | "TEXT" | "PAGE_BREAK";
 
@@ -52,6 +66,7 @@ export default function FormQuestionsSpreadsheet({
   const [draggedRowIdx, setDraggedRowIdx] = useState<number | null>(null);
   const [dragOverRowIdx, setDragOverRowIdx] = useState<number | null>(null);
   const [showClearWarning, setShowClearWarning] = useState(false);
+  const [pendingDeleteOptionColIdx, setPendingDeleteOptionColIdx] = useState<number | null>(null);
 
   // Ensure optionHeaders grows if loaded form has more options
   if (optionHeaders.length < maxOptionsCount) {
@@ -295,6 +310,22 @@ export default function FormQuestionsSpreadsheet({
     setShowClearWarning(false);
   };
 
+  const handleConfirmDeleteOptionColumn = () => {
+    if (pendingDeleteOptionColIdx === null) return;
+    const colIdx = pendingDeleteOptionColIdx;
+    setOptionHeaders((prev) => prev.filter((_, i) => i !== colIdx));
+    onChange(
+      questions.map((q) => {
+        if (q.type === "PAGE_BREAK") return q;
+        return {
+          ...q,
+          options: (q.options || []).filter((_, i) => i !== colIdx),
+        };
+      })
+    );
+    setPendingDeleteOptionColIdx(null);
+  };
+
   return (
     <div className="space-y-2.5">
       {/* Spreadsheet Toolbar */}
@@ -372,48 +403,105 @@ export default function FormQuestionsSpreadsheet({
         </div>
       )}
 
+      {/* Delete Option Column Warning Confirmation */}
+      {pendingDeleteOptionColIdx !== null && (
+        <div className="p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-2 text-xs text-amber-900 dark:text-amber-200 font-semibold">
+            <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+            <span>
+              Warning: You are deleting column &ldquo;{optionHeaders[pendingDeleteOptionColIdx] || `Option ${pendingDeleteOptionColIdx + 1}`}&rdquo;
+              {scoringEnabled ? " and its Score column" : ""} across all questions. This cannot be undone.
+            </span>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setPendingDeleteOptionColIdx(null)}
+              className="px-3 py-1 rounded-lg border border-amber-300 dark:border-amber-700 text-xs font-semibold text-amber-800 dark:text-amber-200 hover:bg-amber-100 dark:hover:bg-amber-900/40 transition"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={handleConfirmDeleteOptionColumn}
+              className="px-3 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold transition shadow-xs"
+            >
+              Yes, Delete Column
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Spreadsheet Table Container (Scrollable X & Y, No Word Wrap) */}
       <div className="border border-slate-300 dark:border-slate-700 rounded-xl overflow-auto max-h-[420px] bg-white dark:bg-slate-900 shadow-xs">
         <table className="border-collapse text-xs whitespace-nowrap w-max min-w-full">
-          <thead className="sticky top-0 z-10 bg-slate-100 dark:bg-slate-800 border-b border-slate-300 dark:border-slate-700">
+          <thead className="sticky top-0 z-20 bg-slate-100 dark:bg-slate-800 border-b border-slate-300 dark:border-slate-700">
             <tr>
-              <th className="py-2 px-2.5 border-r border-slate-300 dark:border-slate-700 text-center font-bold text-slate-500 w-14">
-                Move
+              <th className="py-2 px-2.5 border-r border-slate-300 dark:border-slate-700 text-center font-bold text-slate-500 w-16">
+                <span className="inline-flex items-center">
+                  Move
+                  <ColumnTooltip text="Drag and drop rows using the grip handle to reorder questions or page breaks." />
+                </span>
               </th>
               <th className="py-2 px-3 border-r border-slate-300 dark:border-slate-700 text-left font-bold text-slate-700 dark:text-slate-200 min-w-[280px]">
-                Questions
+                <span className="inline-flex items-center">
+                  Questions
+                  <ColumnTooltip text="Enter the question prompt. You can also paste multiple rows directly from Excel or Google Sheets." />
+                </span>
               </th>
               <th className="py-2 px-3 border-r border-slate-300 dark:border-slate-700 text-left font-bold text-slate-700 dark:text-slate-200 w-36">
-                Type
+                <span className="inline-flex items-center">
+                  Type
+                  <ColumnTooltip text="Choose Single Choice (radio), Multiple Choice (checkboxes), or Text (open answer)." />
+                </span>
               </th>
               {optionHeaders.map((header, idx) => (
                 <th
                   key={`opt-h-${idx}`}
-                  className="py-1.5 px-2 border-r border-slate-300 dark:border-slate-700 text-left font-bold text-slate-700 dark:text-slate-200 min-w-[160px]"
+                  className="py-1.5 px-2 border-r border-slate-300 dark:border-slate-700 text-left font-bold text-slate-700 dark:text-slate-200 min-w-[180px]"
                 >
-                  <input
-                    type="text"
-                    value={header}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      setOptionHeaders((prev) => prev.map((h, i) => (i === idx ? val : h)));
-                    }}
-                    title="Click to rename column header"
-                    className="w-full bg-transparent font-bold text-xs text-slate-700 dark:text-slate-200 focus:outline-none focus:bg-white dark:focus:bg-slate-900 px-1 py-0.5 rounded"
-                  />
+                  <div className="flex items-center gap-1">
+                    <input
+                      type="text"
+                      value={header}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setOptionHeaders((prev) => prev.map((h, i) => (i === idx ? val : h)));
+                      }}
+                      title="Click to rename column header"
+                      className="flex-1 min-w-0 bg-transparent font-bold text-xs text-slate-700 dark:text-slate-200 focus:outline-none focus:bg-white dark:focus:bg-slate-900 px-1 py-0.5 rounded"
+                    />
+                    <ColumnTooltip text="Answer choice text. Click the header to rename, or click the trash icon to delete this option column." />
+                    {optionHeaders.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => setPendingDeleteOptionColIdx(idx)}
+                        title={`Delete ${header || `Option ${idx + 1}`} column`}
+                        className="p-1 rounded text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition shrink-0"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
                 </th>
               ))}
               {scoringEnabled &&
                 optionHeaders.map((header, idx) => (
                   <th
                     key={`score-h-${idx}`}
-                    className="py-2 px-3 border-r border-slate-300 dark:border-slate-700 text-left font-bold text-[#293381] dark:text-[#36B4FF] bg-[#EBF7FF]/60 dark:bg-[#36B4FF]/10 min-w-[120px]"
+                    className="py-2 px-3 border-r border-slate-300 dark:border-slate-700 text-left font-bold text-[#293381] dark:text-[#36B4FF] bg-[#EBF7FF]/60 dark:bg-[#36B4FF]/10 min-w-[140px]"
                   >
-                    {header || `Option ${idx + 1}`} Score
+                    <span className="inline-flex items-center">
+                      {header || `Option ${idx + 1}`} Score
+                      <ColumnTooltip text="Points awarded when a user selects this option. Set higher points on correct answers." />
+                    </span>
                   </th>
                 ))}
-              <th className="py-2 px-2.5 text-center font-bold text-slate-500 w-12">
-                Del
+              <th className="py-2 px-2.5 text-center font-bold text-slate-500 w-14">
+                <span className="inline-flex items-center">
+                  Del
+                  <ColumnTooltip text="Delete this individual question or page break row." />
+                </span>
               </th>
             </tr>
           </thead>
