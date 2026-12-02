@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { Plus, Split, Trash2, Columns } from "lucide-react";
+import { Plus, Split, Trash2, Columns, Copy, Check } from "lucide-react";
 
 export type QuestionType = "SINGLE_CHOICE" | "MULTIPLE_CHOICE" | "TEXT" | "PAGE_BREAK";
 
@@ -48,6 +48,7 @@ export default function FormQuestionsSpreadsheet({
   const [optionHeaders, setOptionHeaders] = useState<string[]>(() =>
     Array.from({ length: maxOptionsCount }, (_, i) => `Option ${i + 1}`)
   );
+  const [copiedGrid, setCopiedGrid] = useState(false);
 
   // Ensure optionHeaders grows if loaded form has more options
   if (optionHeaders.length < maxOptionsCount) {
@@ -127,6 +128,147 @@ export default function FormQuestionsSpreadsheet({
     onChange(questions.filter((q) => q.id !== qId));
   };
 
+  const normalizeType = (raw: string): QuestionType => {
+    const v = raw.trim().toLowerCase();
+    if (v.includes("page")) return "PAGE_BREAK";
+    if (v.includes("multi")) return "MULTIPLE_CHOICE";
+    if (v === "text" || v.includes("short")) return "TEXT";
+    return "SINGLE_CHOICE";
+  };
+
+  const handleCellPaste = (
+    e: React.ClipboardEvent<HTMLInputElement | HTMLSelectElement>,
+    startRowIdx: number,
+    startColIdx: number
+  ) => {
+    const text = e.clipboardData.getData("text/plain");
+    if (!text || (!text.includes("\t") && !text.includes("\n"))) {
+      return; // Single value paste: let browser handle normally
+    }
+
+    e.preventDefault();
+    const lines = text
+      .replace(/\r\n/g, "\n")
+      .split("\n")
+      .filter((line, idx, arr) => idx < arr.length - 1 || line.length > 0);
+    if (lines.length === 0) return;
+
+    const matrix = lines.map((line) => line.split("\t").map((cell) => cell.trim()));
+
+    // Determine if we need more option columns
+    let neededOptionCols = optionHeaders.length;
+    for (const row of matrix) {
+      const maxCol = startColIdx + row.length - 1;
+      if (!scoringEnabled && maxCol >= 3) {
+        neededOptionCols = Math.max(neededOptionCols, maxCol - 2);
+      } else if (scoringEnabled && maxCol >= 3) {
+        // Columns 3..(3+N-1) are Options, (3+N)..(3+2N-1) are Scores
+        const span = maxCol - 2;
+        if (span > optionHeaders.length * 2) {
+          neededOptionCols = Math.max(neededOptionCols, Math.ceil(span / 2));
+        }
+      }
+    }
+
+    if (neededOptionCols > optionHeaders.length) {
+      const nextHeaders = [...optionHeaders];
+      for (let i = optionHeaders.length; i < neededOptionCols; i++) {
+        nextHeaders.push(`Option ${i + 1}`);
+      }
+      setOptionHeaders(nextHeaders);
+    }
+
+    const nextQuestions: FormQuestion[] = questions.map((q) => ({
+      ...q,
+      options: (q.options || []).map((o) => ({ ...o })),
+    }));
+
+    while (nextQuestions.length < startRowIdx + matrix.length) {
+      const idx = nextQuestions.length;
+      nextQuestions.push({
+        id: makeId("q"),
+        sortOrder: idx + 1,
+        text: "",
+        type: "SINGLE_CHOICE",
+        options: Array.from({ length: neededOptionCols }, () => ({
+          id: makeId("opt"),
+          label: "",
+          score: 0,
+        })),
+      });
+    }
+
+    for (let r = 0; r < matrix.length; r++) {
+      const targetRow = nextQuestions[startRowIdx + r];
+      while (targetRow.options.length < neededOptionCols) {
+        targetRow.options.push({ id: makeId("opt"), label: "", score: 0 });
+      }
+
+      const cells = matrix[r];
+      for (let c = 0; c < cells.length; c++) {
+        const colIdx = startColIdx + c;
+        const val = cells[c];
+
+        if (colIdx === 0) {
+          const parsedOrder = Number(val);
+          if (!isNaN(parsedOrder) && val !== "") {
+            targetRow.sortOrder = parsedOrder;
+          }
+        } else if (colIdx === 1) {
+          targetRow.text = val;
+        } else if (colIdx === 2) {
+          targetRow.type = normalizeType(val);
+        } else if (colIdx >= 3 && colIdx < 3 + neededOptionCols) {
+          const optIdx = colIdx - 3;
+          targetRow.options[optIdx].label = val;
+        } else if (scoringEnabled && colIdx >= 3 + neededOptionCols) {
+          const scoreIdx = colIdx - (3 + neededOptionCols);
+          if (scoreIdx < neededOptionCols) {
+            targetRow.options[scoreIdx].score = Number(val) || 0;
+          }
+        }
+      }
+    }
+
+    onChange(nextQuestions);
+  };
+
+  const handleCopyGrid = async () => {
+    const headerCols = [
+      "Sort Order",
+      "Questions",
+      "Type",
+      ...optionHeaders,
+      ...(scoringEnabled ? optionHeaders.map((h, i) => `${h || `Option ${i + 1}`} Score`) : []),
+    ];
+
+    const bodyLines = questions.map((q, idx) => {
+      if (q.type === "PAGE_BREAK") {
+        return [String(q.sortOrder ?? idx + 1), "--- PAGE BREAK ---", "PAGE_BREAK"].join("\t");
+      }
+      const optLabels = optionHeaders.map((_, i) => q.options?.[i]?.label || "");
+      const optScores = scoringEnabled
+        ? optionHeaders.map((_, i) => String(q.options?.[i]?.score ?? 0))
+        : [];
+      return [
+        String(q.sortOrder ?? idx + 1),
+        q.text,
+        q.type,
+        ...optLabels,
+        ...optScores,
+      ].join("\t");
+    });
+
+    const tsv = [headerCols.join("\t"), ...bodyLines].join("\n");
+    try {
+      await navigator.clipboard.writeText(tsv);
+      setCopiedGrid(true);
+      setTimeout(() => setCopiedGrid(false), 2000);
+    } catch {
+      // ignore clipboard errors
+    }
+  };
+
   return (
     <div className="space-y-2.5">
       {/* Spreadsheet Toolbar */}
@@ -135,6 +277,15 @@ export default function FormQuestionsSpreadsheet({
           Questions &amp; Options Grid ({questions.filter((q) => q.type !== "PAGE_BREAK").length} Questions)
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => void handleCopyGrid()}
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-200 border border-slate-300 dark:border-slate-700 text-xs font-semibold transition"
+            title="Copy grid to paste into Excel"
+          >
+            {copiedGrid ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+            {copiedGrid ? "Copied!" : "Copy Grid"}
+          </button>
           <button
             type="button"
             onClick={handleAddQuestion}
@@ -265,6 +416,7 @@ export default function FormQuestionsSpreadsheet({
                     <input
                       type="number"
                       value={q.sortOrder ?? rIdx + 1}
+                      onPaste={(e) => handleCellPaste(e, rIdx, 0)}
                       onChange={(e) =>
                         updateQuestion(q.id, { sortOrder: Number(e.target.value) })
                       }
@@ -278,6 +430,7 @@ export default function FormQuestionsSpreadsheet({
                       type="text"
                       required
                       value={q.text}
+                      onPaste={(e) => handleCellPaste(e, rIdx, 1)}
                       onChange={(e) => updateQuestion(q.id, { text: e.target.value })}
                       placeholder="Type question here..."
                       className="w-full min-w-[270px] px-2.5 py-1.5 bg-transparent focus:bg-white dark:focus:bg-slate-950 rounded text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-[#36B4FF]"
@@ -288,6 +441,7 @@ export default function FormQuestionsSpreadsheet({
                   <td className="p-1 border-r border-slate-200 dark:border-slate-800">
                     <select
                       value={q.type}
+                      onPaste={(e) => handleCellPaste(e, rIdx, 2)}
                       onChange={(e) =>
                         updateQuestion(q.id, { type: e.target.value as QuestionType })
                       }
@@ -313,6 +467,7 @@ export default function FormQuestionsSpreadsheet({
                           <input
                             type="text"
                             value={opt.label}
+                            onPaste={(e) => handleCellPaste(e, rIdx, 3 + oIdx)}
                             onChange={(e) =>
                               updateOption(q.id, oIdx, { label: e.target.value })
                             }
@@ -339,6 +494,9 @@ export default function FormQuestionsSpreadsheet({
                             <input
                               type="number"
                               value={opt.score ?? 0}
+                              onPaste={(e) =>
+                                handleCellPaste(e, rIdx, 3 + optionHeaders.length + oIdx)
+                              }
                               onChange={(e) =>
                                 updateOption(q.id, oIdx, {
                                   score: Number(e.target.value) || 0,
@@ -367,6 +525,9 @@ export default function FormQuestionsSpreadsheet({
           </tbody>
         </table>
       </div>
+      <p className="text-[11px] text-slate-400">
+        Tip: Copy rows/columns from Excel or Google Sheets and paste (`Ctrl+V` / `Cmd+V`) directly into any cell. Rows and option columns expand automatically.
+      </p>
     </div>
   );
 }
