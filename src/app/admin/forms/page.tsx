@@ -105,6 +105,7 @@ export default function AdminFormsPage() {
   const [fillEmail, setFillEmail] = useState("");
   const [fillAnswers, setFillAnswers] = useState<Record<string, string | string[]>>({});
   const [submittingEntry, setSubmittingEntry] = useState(false);
+  const [fillError, setFillError] = useState<string | null>(null);
 
   const loadData = useCallback(async () => {
     try {
@@ -359,6 +360,24 @@ export default function AdminFormsPage() {
   const handleSubmitEntry = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!fillForm) return;
+    setFillError(null);
+
+    const missingRequired = fillForm.questions.filter((q) => {
+      if (q.type === "PAGE_BREAK" || !q.required) return false;
+      const ans = fillAnswers[q.id];
+      if (Array.isArray(ans)) return ans.length === 0;
+      return String(ans ?? "").trim().length === 0;
+    });
+
+    if (missingRequired.length > 0) {
+      setFillError(
+        `Please answer all required questions: ${missingRequired
+          .map((q) => q.text || "Untitled Question")
+          .join(", ")}`
+      );
+      return;
+    }
+
     setSubmittingEntry(true);
     try {
       const res = await fetch(`/payroll/api/forms/${fillForm.id}/entries`, {
@@ -371,19 +390,22 @@ export default function AdminFormsPage() {
           organizationId: fillForm.organizationId,
         }),
       });
-      if (res.ok) {
-        const json = await res.json();
-        const savedForm = fillForm;
-        setFillForm(null);
-        setFillName("");
-        setFillEmail("");
-        setFillAnswers({});
-        await loadData();
-        if (json.entry) {
-          setActiveEntriesForm(savedForm);
-          await openEntriesView(savedForm);
-          setSelectedEntry(json.entry);
-        }
+      if (!res.ok) {
+        const errJson = await res.json().catch(() => ({}));
+        setFillError(errJson.details || errJson.error || "Failed to submit entry");
+        return;
+      }
+      const json = await res.json();
+      const savedForm = fillForm;
+      setFillForm(null);
+      setFillName("");
+      setFillEmail("");
+      setFillAnswers({});
+      await loadData();
+      if (json.entry) {
+        setActiveEntriesForm(savedForm);
+        await openEntriesView(savedForm);
+        setSelectedEntry(json.entry);
       }
     } finally {
       setSubmittingEntry(false);
@@ -699,6 +721,7 @@ export default function AdminFormsPage() {
                             onClick={() => {
                               setFillForm(f);
                               setFillAnswers({});
+                              setFillError(null);
                             }}
                             title="Submit Entry"
                             className="p-1.5 rounded-lg text-slate-500 hover:text-emerald-600 hover:bg-emerald-50 dark:text-slate-400 dark:hover:text-emerald-400 dark:hover:bg-slate-800 transition"
@@ -1215,10 +1238,17 @@ export default function AdminFormsPage() {
                 description={fillForm.description}
                 questions={fillForm.questions}
                 answers={fillAnswers}
-                onAnswerChange={(qId, val) =>
-                  setFillAnswers((prev) => ({ ...prev, [qId]: val }))
-                }
+                onAnswerChange={(qId, val) => {
+                  setFillError(null);
+                  setFillAnswers((prev) => ({ ...prev, [qId]: val }));
+                }}
               />
+
+              {fillError && (
+                <div className="p-3 rounded-lg bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800 text-xs text-rose-700 dark:text-rose-300 font-medium">
+                  {fillError}
+                </div>
+              )}
 
               <div className="flex justify-end gap-2 pt-3 border-t border-slate-200 dark:border-slate-800">
                 <button

@@ -60,6 +60,7 @@ export interface FormQuestion {
   sortOrder?: number;
   text: string;
   type: QuestionType;
+  required?: boolean;
   options: FormOption[];
 }
 
@@ -499,6 +500,12 @@ export default function FormQuestionsSpreadsheet({
                   <ColumnTooltip text="Choose Single Choice (radio), Multiple Choice (checkboxes), or Text (open answer)." />
                 </span>
               </th>
+              <th className="py-2 px-2.5 border-r border-slate-300 dark:border-slate-700 text-center font-bold text-slate-700 dark:text-slate-200 w-24">
+                <span className="inline-flex items-center">
+                  Required
+                  <ColumnTooltip text="Mark this question as mandatory so respondents must answer it before submitting." />
+                </span>
+              </th>
               {optionHeaders.map((header, idx) => (
                 <th
                   key={`opt-h-${idx}`}
@@ -584,7 +591,7 @@ export default function FormQuestionsSpreadsheet({
                       </span>
                     </td>
                     <td
-                      colSpan={2 + optionHeaders.length + (scoringEnabled ? optionHeaders.length : 0)}
+                      colSpan={3 + optionHeaders.length + (scoringEnabled ? optionHeaders.length : 0)}
                       className="py-2 px-3 border-r border-slate-200 dark:border-slate-800 font-bold text-amber-800 dark:text-amber-300"
                     >
                       <span className="inline-flex items-center gap-1.5">
@@ -661,6 +668,19 @@ export default function FormQuestionsSpreadsheet({
                       <option value="MULTIPLE_CHOICE">Multiple Choice</option>
                       <option value="TEXT">Text</option>
                     </select>
+                  </td>
+
+                  {/* Required Toggle */}
+                  <td className="p-1 border-r border-slate-200 dark:border-slate-800 text-center">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(q.required)}
+                      onChange={(e) =>
+                        updateQuestion(q.id, { required: e.target.checked })
+                      }
+                      title="Mark question as required"
+                      className="w-4 h-4 accent-[#293381] cursor-pointer align-middle"
+                    />
                   </td>
 
                   {/* Option Columns */}

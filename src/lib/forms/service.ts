@@ -14,6 +14,7 @@ export interface FormQuestion {
   sortOrder?: number;
   text: string;
   type: QuestionType;
+  required?: boolean;
   options: FormOption[];
 }
 
@@ -452,6 +453,18 @@ export async function submitFormEntry(
 ): Promise<OrgFormEntry | null> {
   const form = await getFormById(formId);
   if (!form) return null;
+
+  const missingRequired = form.questions.filter((q) => {
+    if (q.type === "PAGE_BREAK" || !q.required) return false;
+    const ans = input.answers?.[q.id];
+    if (Array.isArray(ans)) return ans.length === 0;
+    return String(ans ?? "").trim().length === 0;
+  });
+  if (missingRequired.length > 0) {
+    throw new Error(
+      `Please answer all required questions (${missingRequired.map((q) => q.text || "Untitled").join(", ")})`
+    );
+  }
 
   const { totalScore, maxScore, result } = evaluateFormSubmission(form, input.answers);
   const id = `entry_${randomUUID().slice(0, 8)}`;

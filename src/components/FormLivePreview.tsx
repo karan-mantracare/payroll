@@ -26,9 +26,11 @@ export default function FormLivePreview({
 }: FormLivePreviewProps) {
   const [localAnswers, setLocalAnswers] = useState<Record<string, string | string[]>>({});
   const [currentPage, setCurrentPage] = useState(0);
+  const [pageError, setPageError] = useState<string | null>(null);
 
   const activeAnswers = onAnswerChange ? answers : localAnswers;
   const setAnswer = (qId: string, val: string | string[]) => {
+    setPageError(null);
     if (onAnswerChange) {
       onAnswerChange(qId, val);
     } else {
@@ -110,6 +112,11 @@ export default function FormLivePreview({
               >
                 <div className="text-xs font-bold text-slate-900 dark:text-white">
                   Q{idx + 1}. {q.text || "Untitled Question"}
+                  {q.required && (
+                    <span className="text-rose-500 ml-1" title="Required">
+                      *
+                    </span>
+                  )}
                 </div>
 
                 {q.type === "TEXT" ? (
@@ -170,13 +177,22 @@ export default function FormLivePreview({
         </div>
       )}
 
+      {pageError && (
+        <div className="p-2.5 rounded-lg bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800 text-xs text-rose-700 dark:text-rose-300 font-medium">
+          {pageError}
+        </div>
+      )}
+
       {/* Pagination Controls */}
       {totalPages > 1 && (
         <div className="flex items-center justify-between pt-2">
           <button
             type="button"
             disabled={safePage === 0}
-            onClick={() => setCurrentPage((p) => Math.max(0, p - 1))}
+            onClick={() => {
+              setPageError(null);
+              setCurrentPage((p) => Math.max(0, p - 1));
+            }}
             className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-semibold disabled:opacity-40"
           >
             <ChevronLeft className="w-3.5 h-3.5" /> Previous
@@ -185,7 +201,26 @@ export default function FormLivePreview({
           {safePage < totalPages - 1 ? (
             <button
               type="button"
-              onClick={() => setCurrentPage((p) => Math.min(totalPages - 1, p + 1))}
+              onClick={() => {
+                if (!readOnlyPreview) {
+                  const missing = currentQuestions.filter((q) => {
+                    if (!q.required) return false;
+                    const ans = activeAnswers[q.id];
+                    if (Array.isArray(ans)) return ans.length === 0;
+                    return String(ans ?? "").trim().length === 0;
+                  });
+                  if (missing.length > 0) {
+                    setPageError(
+                      `Please answer all required questions before continuing: ${missing
+                        .map((q) => q.text || "Untitled Question")
+                        .join(", ")}`
+                    );
+                    return;
+                  }
+                }
+                setPageError(null);
+                setCurrentPage((p) => Math.min(totalPages - 1, p + 1));
+              }}
               className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-lg bg-[#293381] text-white text-xs font-semibold"
             >
               Next <ChevronRight className="w-3.5 h-3.5" />
