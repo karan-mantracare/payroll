@@ -86,6 +86,7 @@ export default function AdminFormsPage() {
 
   // Copy Form Modal
   const [copySourceForm, setCopySourceForm] = useState<OrgForm | null>(null);
+  const [copyMode, setCopyMode] = useState<"duplicate" | "org">("duplicate");
   const [copyTargetOrgId, setCopyTargetOrgId] = useState<string>("");
   const [copying, setCopying] = useState(false);
 
@@ -300,13 +301,16 @@ export default function AdminFormsPage() {
 
   const handleCopyForm = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!copySourceForm || !copyTargetOrgId) return;
+    if (!copySourceForm) return;
+    const targetOrgId =
+      copyMode === "duplicate" ? copySourceForm.organizationId : copyTargetOrgId;
+    if (!targetOrgId) return;
     setCopying(true);
     try {
       const res = await fetch(`/payroll/api/forms/${copySourceForm.id}/copy`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ targetOrganizationId: copyTargetOrgId }),
+        body: JSON.stringify({ targetOrganizationId: targetOrgId }),
       });
       if (res.ok) {
         setCopySourceForm(null);
@@ -678,13 +682,14 @@ export default function AdminFormsPage() {
                             type="button"
                             onClick={() => {
                               setCopySourceForm(f);
+                              setCopyMode("duplicate");
                               setCopyTargetOrgId(
                                 organizations.find((o) => o.id !== f.organizationId)?.id ||
                                   organizations[0]?.id ||
                                   ""
                               );
                             }}
-                            title="Copy Form to Other Org"
+                            title="Duplicate or Copy to Org"
                             className="p-1.5 rounded-lg text-slate-500 hover:text-[#293381] hover:bg-[#EBF7FF] dark:text-slate-400 dark:hover:text-[#36B4FF] dark:hover:bg-slate-800 transition"
                           >
                             <Copy className="w-4 h-4" />
@@ -961,35 +966,81 @@ export default function AdminFormsPage() {
         </div>
       )}
 
-      {/* Copy Form to Other Org Modal */}
+      {/* Duplicate / Copy Form Modal */}
       {copySourceForm && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
           <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl w-full max-w-md shadow-2xl p-5 space-y-4">
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-bold text-[#293381] dark:text-white flex items-center gap-2">
-                <Building2 className="w-4 h-4 text-[#36B4FF]" />
-                Copy Form to Organization
+                <Copy className="w-4 h-4 text-[#36B4FF]" />
+                Copy Form
               </h3>
               <button type="button" onClick={() => setCopySourceForm(null)}>
                 <X className="w-4 h-4 text-slate-400" />
               </button>
             </div>
             <p className="text-xs text-slate-500">
-              Duplicate <strong>{copySourceForm.title}</strong> (including questions and scoring) to another organization:
+              Choose how you want to copy <strong>{copySourceForm.title}</strong> (including questions and scoring):
             </p>
-            <form onSubmit={handleCopyForm} className="space-y-4">
-              <select
-                required
-                value={copyTargetOrgId}
-                onChange={(e) => setCopyTargetOrgId(e.target.value)}
-                className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-sm"
+            <div className="grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                onClick={() => setCopyMode("duplicate")}
+                className={`flex flex-col items-start gap-1 p-3 rounded-xl border text-left transition ${
+                  copyMode === "duplicate"
+                    ? "border-[#293381] bg-[#EBF7FF]/60 dark:border-[#36B4FF] dark:bg-slate-800/80"
+                    : "border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600"
+                }`}
               >
-                {organizations.map((o) => (
-                  <option key={o.id} value={o.id}>
-                    {o.name}
-                  </option>
-                ))}
-              </select>
+                <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#293381] dark:text-white">
+                  <Copy className="w-3.5 h-3.5 text-[#36B4FF]" />
+                  Duplicate
+                </span>
+                <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                  Same organization
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setCopyMode("org")}
+                className={`flex flex-col items-start gap-1 p-3 rounded-xl border text-left transition ${
+                  copyMode === "org"
+                    ? "border-[#293381] bg-[#EBF7FF]/60 dark:border-[#36B4FF] dark:bg-slate-800/80"
+                    : "border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600"
+                }`}
+              >
+                <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#293381] dark:text-white">
+                  <Building2 className="w-3.5 h-3.5 text-[#36B4FF]" />
+                  Copy to Org
+                </span>
+                <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                  Another organization
+                </span>
+              </button>
+            </div>
+            <form onSubmit={handleCopyForm} className="space-y-4">
+              {copyMode === "duplicate" ? (
+                <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-xs text-slate-600 dark:text-slate-300">
+                  Creates <strong>{copySourceForm.title} (Copy)</strong> in{" "}
+                  <strong>
+                    {organizations.find((o) => o.id === copySourceForm.organizationId)?.name ||
+                      copySourceForm.organizationId}
+                  </strong>.
+                </div>
+              ) : (
+                <select
+                  required
+                  value={copyTargetOrgId}
+                  onChange={(e) => setCopyTargetOrgId(e.target.value)}
+                  className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-sm"
+                >
+                  {organizations.map((o) => (
+                    <option key={o.id} value={o.id}>
+                      {o.name}
+                    </option>
+                  ))}
+                </select>
+              )}
               <div className="flex justify-end gap-2">
                 <button
                   type="button"
@@ -1001,10 +1052,10 @@ export default function AdminFormsPage() {
                 <button
                   type="submit"
                   disabled={copying}
-                  className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-[#293381] text-white text-xs font-semibold"
+                  className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-[#293381] text-white text-xs font-semibold disabled:opacity-50"
                 >
                   {copying && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                  Copy Form
+                  {copyMode === "duplicate" ? "Duplicate Form" : "Copy to Org"}
                 </button>
               </div>
             </form>
