@@ -14,6 +14,7 @@ interface AddEmployeeModalProps {
   onSuccess?: (created: unknown) => void;
   departments?: OptionItem[];
   locations?: OptionItem[];
+  organizationId?: string;
   variant?: "full" | "jml";
 }
 
@@ -44,6 +45,7 @@ export default function AddEmployeeModal({
   onSuccess,
   departments,
   locations,
+  organizationId,
   variant = "full",
 }: AddEmployeeModalProps) {
   const [creating, setCreating] = useState(false);
@@ -122,8 +124,12 @@ export default function AddEmployeeModal({
             joinedDate: new Date().toISOString().split("T")[0],
             employmentType: "FULL_TIME",
             probationStatus: "IN_PROBATION",
+            ...(organizationId ? { organizationId } : {}),
           }
-        : createForm;
+        : {
+            ...createForm,
+            ...(organizationId ? { organizationId } : {}),
+          };
 
     try {
       const res = await fetch("/payroll/api/employees", {

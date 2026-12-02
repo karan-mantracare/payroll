@@ -17,6 +17,7 @@ import {
   X,
   Briefcase,
 } from "lucide-react";
+import AddEmployeeModal from "@/components/AddEmployeeModal";
 
 interface OrganizationItem {
   id: string;
@@ -86,6 +87,7 @@ export default function AdminSettingsPage() {
   const [editOrgSlug, setEditOrgSlug] = useState("");
   const [savingEdit, setSavingEdit] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
+  const [showAddUserModal, setShowAddUserModal] = useState(false);
 
   const loadSettings = useCallback(async () => {
     try {
@@ -128,6 +130,18 @@ export default function AdminSettingsPage() {
       // handled silently
     } finally {
       setDrawerLoading(false);
+    }
+  };
+
+  const refreshDrawer = async (orgId: string) => {
+    try {
+      const res = await fetch(`/payroll/api/organizations/${orgId}`, { cache: "no-store" });
+      if (res.ok) {
+        const json: DrawerData = await res.json();
+        setDrawerData(json);
+      }
+    } catch {
+      // handled silently
     }
   };
 
@@ -682,15 +696,25 @@ export default function AdminSettingsPage() {
                   {/* Tab 2: Users */}
                   {drawerTab === "users" && (
                     <div className="space-y-4">
-                      <div className="relative">
-                        <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
-                        <input
-                          type="text"
-                          value={drawerUserSearch}
-                          onChange={(e) => setDrawerUserSearch(e.target.value)}
-                          placeholder="Search users by name, email, or employee ID..."
-                          className="w-full pl-9 pr-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#36B4FF]"
-                        />
+                      <div className="flex items-center gap-2.5">
+                        <div className="relative flex-1">
+                          <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
+                          <input
+                            type="text"
+                            value={drawerUserSearch}
+                            onChange={(e) => setDrawerUserSearch(e.target.value)}
+                            placeholder="Search users by name, email, or employee ID..."
+                            className="w-full pl-9 pr-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#36B4FF]"
+                          />
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setShowAddUserModal(true)}
+                          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#293381] hover:bg-[#1F2664] text-white text-xs font-semibold transition shadow-sm shrink-0"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                          Add User
+                        </button>
                       </div>
 
                       <div className="divide-y divide-slate-100 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
@@ -868,6 +892,20 @@ export default function AdminSettingsPage() {
           </div>
         </div>
       )}
+
+      <AddEmployeeModal
+        isOpen={showAddUserModal}
+        onClose={() => setShowAddUserModal(false)}
+        organizationId={drawerData?.organization.id}
+        departments={drawerData?.departments.length ? drawerData.departments : undefined}
+        locations={drawerData?.locations.length ? drawerData.locations : undefined}
+        onSuccess={() => {
+          if (drawerOrgId) {
+            void refreshDrawer(drawerOrgId);
+          }
+          void loadSettings();
+        }}
+      />
     </div>
   );
 }
