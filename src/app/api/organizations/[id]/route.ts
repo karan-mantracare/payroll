@@ -132,3 +132,76 @@ export async function GET(
     );
   }
 }
+
+export async function PATCH(
+  req: NextRequest,
+  context: { params: Promise<{ id: string }> }
+) {
+  try {
+    const session = await getSessionContext();
+    if (!session) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    if (
+      !session.isSuperAdmin &&
+      !session.roles.includes("ADMIN") &&
+      !session.roles.includes("HR_MANAGER")
+    ) {
+      return NextResponse.json(
+        { error: "Forbidden: Admin privileges required" },
+        { status: 403 }
+      );
+    }
+
+    const { id } = await context.params;
+    const existing = await db
+      .select()
+      .from(organizations)
+      .where(eq(organizations.id, id))
+      .limit(1);
+
+    if (existing.length === 0) {
+      return NextResponse.json({ error: "Organization not found" }, { status: 404 });
+    }
+
+    const body = await req.json();
+    const name = typeof body?.name === "string" ? body.name.trim() : existing[0].name;
+    if (name.length < 2) {
+      return NextResponse.json(
+        { error: "Organization name must be at least 2 characters." },
+        { status: 400 }
+      );
+    }
+
+    const rawSlug =
+      typeof body?.slug === "string" && body.slug.trim()
+        ? body.slug.trim().toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-|-$/g, "")
+        : existing[0].slug;
+
+    if (!rawSlug) {
+      return NextResponse.json(
+        { error: "Slug cannot be empty." },
+        { status: 400 }
+      );
+    }
+
+    await db
+      .update(organizations)
+      .set({ name, slug: rawSlug })
+      .where(eq(organizations.id, id));
+
+    return NextResponse.json({
+      organization: {
+        ...existing[0],
+        name,
+        slug: rawSlug,
+      },
+    });
+  } catch (err: any) {
+    return NextResponse.json(
+      { error: "Failed to update organization", details: err.message },
+      { status: 500 }
+    );
+  }
+}
