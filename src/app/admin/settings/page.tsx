@@ -3,10 +3,13 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Building2,
+  Eye,
+  FileText,
   Loader2,
   MapPin,
   Plus,
   Search,
+  Shield,
   Sliders,
   Users,
   X,
@@ -23,6 +26,39 @@ interface OrganizationItem {
   locationCount: number;
 }
 
+interface DrawerData {
+  organization: { id: string; name: string; slug: string; createdAt: number };
+  departments: { id: string; name: string; code: string }[];
+  locations: { id: string; name: string; city: string; country: string }[];
+  users: {
+    id: string;
+    employeeCode: string;
+    name: string;
+    email: string;
+    jobTitle: string;
+    status: string;
+    joinedDate: string;
+    departmentName: string;
+    locationName: string;
+  }[];
+  roles: {
+    key: string;
+    name: string;
+    description: string;
+    defaultScope: string;
+    userCount: number;
+  }[];
+  forms: {
+    id: string;
+    name: string;
+    category: string;
+    fields: string[];
+    status: string;
+  }[];
+}
+
+type DrawerTab = "org_details" | "users" | "roles" | "forms";
+
 export default function AdminSettingsPage() {
   const [organizations, setOrganizations] = useState<OrganizationItem[]>([]);
   const [counts, setCounts] = useState({ departments: 0, locations: 0 });
@@ -36,6 +72,13 @@ export default function AdminSettingsPage() {
   const [companySlug, setCompanySlug] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // Side Drawer State (50% width)
+  const [drawerOrgId, setDrawerOrgId] = useState<string | null>(null);
+  const [drawerTab, setDrawerTab] = useState<DrawerTab>("org_details");
+  const [drawerLoading, setDrawerLoading] = useState(false);
+  const [drawerData, setDrawerData] = useState<DrawerData | null>(null);
+  const [drawerUserSearch, setDrawerUserSearch] = useState("");
 
   const loadSettings = useCallback(async () => {
     try {
@@ -58,6 +101,25 @@ export default function AdminSettingsPage() {
     void loadSettings();
   }, [loadSettings]);
 
+  const openDrawer = async (orgId: string) => {
+    setDrawerOrgId(orgId);
+    setDrawerTab("org_details");
+    setDrawerUserSearch("");
+    setDrawerLoading(true);
+    setDrawerData(null);
+    try {
+      const res = await fetch(`/payroll/api/organizations/${orgId}`, { cache: "no-store" });
+      if (res.ok) {
+        const json = await res.json();
+        setDrawerData(json);
+      }
+    } catch {
+      // handled silently
+    } finally {
+      setDrawerLoading(false);
+    }
+  };
+
   const filteredOrganizations = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     if (!q) return organizations;
@@ -68,6 +130,19 @@ export default function AdminSettingsPage() {
         o.id.toLowerCase().includes(q)
     );
   }, [organizations, searchQuery]);
+
+  const filteredDrawerUsers = useMemo(() => {
+    if (!drawerData?.users) return [];
+    const q = drawerUserSearch.trim().toLowerCase();
+    if (!q) return drawerData.users;
+    return drawerData.users.filter(
+      (u) =>
+        u.name.toLowerCase().includes(q) ||
+        u.email.toLowerCase().includes(q) ||
+        u.employeeCode.toLowerCase().includes(q) ||
+        u.jobTitle.toLowerCase().includes(q)
+    );
+  }, [drawerData, drawerUserSearch]);
 
   const allSelected =
     filteredOrganizations.length > 0 &&
@@ -160,7 +235,7 @@ export default function AdminSettingsPage() {
         </div>
       </div>
 
-      {/* Unified Search & Action Bar (Inspired by Directory View) */}
+      {/* Unified Search & Action Bar */}
       <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-4 py-2.5 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex items-center gap-2.5 flex-1">
           <Search className="w-4 h-4 text-slate-400 shrink-0" />
@@ -201,8 +276,8 @@ export default function AdminSettingsPage() {
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
-              <tr className="bg-[#1E293B] dark:bg-slate-950 text-slate-200 text-[11px] font-bold uppercase tracking-wider">
-                <th className="py-3 px-4 w-10">
+              <tr className="bg-[#1E293B] dark:bg-slate-950 text-[11px] font-bold uppercase tracking-wider">
+                <th className="py-3 px-4 w-10 text-slate-100">
                   <input
                     type="checkbox"
                     checked={allSelected}
@@ -211,19 +286,20 @@ export default function AdminSettingsPage() {
                     className="rounded border-slate-500 text-[#36B4FF] focus:ring-[#36B4FF] cursor-pointer"
                   />
                 </th>
-                <th className="py-3 px-4">Organization Name</th>
-                <th className="py-3 px-4">Slug / Code</th>
-                <th className="py-3 px-4">Departments</th>
-                <th className="py-3 px-4">Locations</th>
-                <th className="py-3 px-4">Users</th>
-                <th className="py-3 px-4">Created On</th>
-                <th className="py-3 px-4 text-right">Status</th>
+                <th className="py-3 px-4 text-slate-100">Organization Name</th>
+                <th className="py-3 px-4 text-slate-100">Slug / Code</th>
+                <th className="py-3 px-4 text-slate-100">Departments</th>
+                <th className="py-3 px-4 text-slate-100">Locations</th>
+                <th className="py-3 px-4 text-slate-100">Users</th>
+                <th className="py-3 px-4 text-slate-100">Created On</th>
+                <th className="py-3 px-4 text-slate-100">Status</th>
+                <th className="py-3 px-4 text-right text-slate-100">View</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
               {loading ? (
                 <tr>
-                  <td colSpan={8} className="py-12 text-center text-slate-400">
+                  <td colSpan={9} className="py-12 text-center text-slate-400">
                     <div className="inline-flex items-center gap-2">
                       <Loader2 className="w-4 h-4 animate-spin text-[#36B4FF]" />
                       Loading organizations...
@@ -232,7 +308,7 @@ export default function AdminSettingsPage() {
                 </tr>
               ) : filteredOrganizations.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="py-12 text-center text-slate-400">
+                  <td colSpan={9} className="py-12 text-center text-slate-400">
                     No organizations match your search.
                   </td>
                 </tr>
@@ -252,14 +328,18 @@ export default function AdminSettingsPage() {
                       />
                     </td>
                     <td className="py-3.5 px-4">
-                      <div className="flex items-center gap-2.5">
+                      <button
+                        type="button"
+                        onClick={() => void openDrawer(org.id)}
+                        className="flex items-center gap-2.5 text-left group"
+                      >
                         <div className="w-7 h-7 rounded-full bg-[#EBF7FF] dark:bg-[#36B4FF]/15 text-[#293381] dark:text-[#36B4FF] flex items-center justify-center shrink-0 border border-[#36B4FF]/30">
                           <Building2 className="w-3.5 h-3.5" />
                         </div>
-                        <span className="font-semibold text-[#2563EB] dark:text-[#36B4FF]">
+                        <span className="font-semibold text-[#2563EB] dark:text-[#36B4FF] group-hover:underline">
                           {org.name}
                         </span>
-                      </div>
+                      </button>
                     </td>
                     <td className="py-3.5 px-4 font-mono text-slate-600 dark:text-slate-300">
                       {org.slug}
@@ -279,10 +359,21 @@ export default function AdminSettingsPage() {
                     <td className="py-3.5 px-4 text-slate-500 dark:text-slate-400 whitespace-nowrap">
                       {formatCreatedOn(org.createdAt)}
                     </td>
-                    <td className="py-3.5 px-4 text-right">
+                    <td className="py-3.5 px-4">
                       <span className="inline-flex px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 text-[10px] font-bold">
                         ACTIVE
                       </span>
+                    </td>
+                    <td className="py-3.5 px-4 text-right">
+                      <button
+                        type="button"
+                        onClick={() => void openDrawer(org.id)}
+                        title={`View ${org.name}`}
+                        aria-label={`View ${org.name}`}
+                        className="inline-flex items-center justify-center p-1.5 rounded-lg text-slate-500 hover:text-[#293381] hover:bg-[#EBF7FF] dark:text-slate-400 dark:hover:text-[#36B4FF] dark:hover:bg-slate-800 transition"
+                      >
+                        <Eye className="w-4 h-4" />
+                      </button>
                     </td>
                   </tr>
                 ))
@@ -291,6 +382,274 @@ export default function AdminSettingsPage() {
           </table>
         </div>
       </div>
+
+      {/* 50% Width Side Drawer */}
+      {drawerOrgId && (
+        <div className="fixed inset-0 z-50 flex justify-end">
+          {/* Backdrop */}
+          <div
+            className="fixed inset-0 bg-black/50 backdrop-blur-xs transition-opacity"
+            onClick={() => setDrawerOrgId(null)}
+          />
+
+          {/* Drawer Panel (50% width on md+) */}
+          <div className="relative z-10 w-full md:w-1/2 h-full bg-white dark:bg-slate-900 border-l border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col animate-in slide-in-from-right duration-200">
+            {/* Drawer Header */}
+            <div className="px-6 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-50/70 dark:bg-slate-900">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-9 h-9 rounded-xl bg-[#293381] text-white flex items-center justify-center shrink-0">
+                  <Building2 className="w-5 h-5" />
+                </div>
+                <div className="min-w-0">
+                  <h2 className="text-base font-bold text-[#293381] dark:text-white truncate">
+                    {drawerData?.organization.name || "Organization Details"}
+                  </h2>
+                  <p className="text-[11px] font-mono text-slate-500 dark:text-slate-400 truncate">
+                    {drawerData?.organization.slug || drawerOrgId}
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setDrawerOrgId(null)}
+                aria-label="Close side drawer"
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200/70 dark:hover:text-white dark:hover:bg-slate-800 transition"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Drawer Tabs */}
+            <div className="px-6 border-b border-slate-200 dark:border-slate-800 flex items-center gap-6 bg-white dark:bg-slate-900 overflow-x-auto">
+              {[
+                { id: "org_details", label: "Org Details", icon: Building2 },
+                { id: "users", label: "Users", icon: Users },
+                { id: "roles", label: "Roles", icon: Shield },
+                { id: "forms", label: "Forms", icon: FileText },
+              ].map((t) => {
+                const Icon = t.icon;
+                const active = drawerTab === t.id;
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => setDrawerTab(t.id as DrawerTab)}
+                    className={`py-3 text-xs font-semibold border-b-2 transition flex items-center gap-1.5 whitespace-nowrap ${
+                      active
+                        ? "border-[#293381] text-[#293381] dark:border-[#36B4FF] dark:text-[#36B4FF]"
+                        : "border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-300"
+                    }`}
+                  >
+                    <Icon className="w-3.5 h-3.5" />
+                    {t.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Drawer Body */}
+            <div className="flex-1 overflow-y-auto p-6 space-y-5">
+              {drawerLoading ? (
+                <div className="py-16 flex flex-col items-center justify-center text-xs text-slate-400 gap-2">
+                  <Loader2 className="w-5 h-5 animate-spin text-[#36B4FF]" />
+                  Loading organization workspace...
+                </div>
+              ) : !drawerData ? (
+                <div className="py-12 text-center text-xs text-slate-400">
+                  Unable to load organization details.
+                </div>
+              ) : (
+                <>
+                  {/* Tab 1: Org Details */}
+                  {drawerTab === "org_details" && (
+                    <div className="space-y-5">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800">
+                          <span className="text-[11px] font-semibold text-slate-500 uppercase">Organization Name</span>
+                          <div className="text-sm font-bold text-slate-900 dark:text-white mt-1">
+                            {drawerData.organization.name}
+                          </div>
+                        </div>
+                        <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800">
+                          <span className="text-[11px] font-semibold text-slate-500 uppercase">Slug / Identifier</span>
+                          <div className="text-sm font-mono font-semibold text-slate-900 dark:text-white mt-1">
+                            {drawerData.organization.slug}
+                          </div>
+                        </div>
+                        <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800">
+                          <span className="text-[11px] font-semibold text-slate-500 uppercase">Entity ID</span>
+                          <div className="text-xs font-mono text-slate-700 dark:text-slate-300 mt-1">
+                            {drawerData.organization.id}
+                          </div>
+                        </div>
+                        <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800">
+                          <span className="text-[11px] font-semibold text-slate-500 uppercase">Created On</span>
+                          <div className="text-xs font-medium text-slate-700 dark:text-slate-300 mt-1">
+                            {formatCreatedOn(drawerData.organization.createdAt)}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="space-y-2.5">
+                        <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                          Departments ({drawerData.departments.length})
+                        </h3>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                          {drawerData.departments.map((d) => (
+                            <div
+                              key={d.id}
+                              className="px-3.5 py-2.5 rounded-lg border border-slate-200 dark:border-slate-800 flex items-center justify-between text-xs"
+                            >
+                              <span className="font-semibold text-slate-800 dark:text-slate-200">{d.name}</span>
+                              <span className="font-mono text-[10px] px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-500">
+                                {d.code}
+                              </span>
+                            </div>
+                          ))}
+                          {drawerData.departments.length === 0 && (
+                            <p className="text-xs text-slate-400">No departments configured.</p>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="space-y-2.5">
+                        <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                          Locations ({drawerData.locations.length})
+                        </h3>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                          {drawerData.locations.map((l) => (
+                            <div
+                              key={l.id}
+                              className="px-3.5 py-2.5 rounded-lg border border-slate-200 dark:border-slate-800 text-xs"
+                            >
+                              <div className="font-semibold text-slate-800 dark:text-slate-200">{l.name}</div>
+                              <div className="text-[11px] text-slate-400">
+                                {l.city}, {l.country}
+                              </div>
+                            </div>
+                          ))}
+                          {drawerData.locations.length === 0 && (
+                            <p className="text-xs text-slate-400">No locations configured.</p>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Tab 2: Users */}
+                  {drawerTab === "users" && (
+                    <div className="space-y-4">
+                      <div className="relative">
+                        <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
+                        <input
+                          type="text"
+                          value={drawerUserSearch}
+                          onChange={(e) => setDrawerUserSearch(e.target.value)}
+                          placeholder="Search users by name, email, or employee ID..."
+                          className="w-full pl-9 pr-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#36B4FF]"
+                        />
+                      </div>
+
+                      <div className="divide-y divide-slate-100 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
+                        {filteredDrawerUsers.map((u) => (
+                          <div key={u.id} className="p-3.5 flex items-center justify-between gap-3 text-xs">
+                            <div className="min-w-0">
+                              <div className="font-semibold text-slate-900 dark:text-white truncate">
+                                {u.name}{" "}
+                                <span className="font-mono text-[10px] text-[#293381] dark:text-[#36B4FF] ml-1">
+                                  {u.employeeCode}
+                                </span>
+                              </div>
+                              <div className="text-[11px] text-slate-500 truncate">
+                                {u.email} · {u.jobTitle}
+                              </div>
+                              <div className="text-[10px] text-slate-400 mt-0.5">
+                                {u.departmentName} · {u.locationName}
+                              </div>
+                            </div>
+                            <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 text-[10px] font-bold shrink-0">
+                              {u.status}
+                            </span>
+                          </div>
+                        ))}
+                        {filteredDrawerUsers.length === 0 && (
+                          <div className="p-8 text-center text-xs text-slate-400">
+                            No users found in this organization.
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Tab 3: Roles */}
+                  {drawerTab === "roles" && (
+                    <div className="space-y-3">
+                      {drawerData.roles.map((r) => (
+                        <div
+                          key={r.key}
+                          className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/40 flex items-start justify-between gap-3"
+                        >
+                          <div className="space-y-1">
+                            <div className="flex items-center gap-2">
+                              <span className="text-xs font-bold text-slate-900 dark:text-white">
+                                {r.name}
+                              </span>
+                              <span className="px-2 py-0.5 rounded text-[10px] font-mono bg-[#EBF7FF] text-[#293381] dark:bg-[#36B4FF]/15 dark:text-[#36B4FF]">
+                                {r.defaultScope}
+                              </span>
+                            </div>
+                            <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                              {r.description}
+                            </p>
+                          </div>
+                          <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300 whitespace-nowrap">
+                            {r.userCount} {r.userCount === 1 ? "User" : "Users"}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* Tab 4: Forms */}
+                  {drawerTab === "forms" && (
+                    <div className="space-y-3">
+                      {drawerData.forms.map((f) => (
+                        <div
+                          key={f.id}
+                          className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-2"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <div>
+                              <div className="text-xs font-bold text-slate-900 dark:text-white">
+                                {f.name}
+                              </div>
+                              <div className="text-[11px] text-slate-400">{f.category}</div>
+                            </div>
+                            <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 text-[10px] font-bold">
+                              {f.status}
+                            </span>
+                          </div>
+                          <div className="flex flex-wrap gap-1.5 pt-1">
+                            {f.fields.map((field) => (
+                              <span
+                                key={field}
+                                className="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[10px] font-medium"
+                              >
+                                {field}
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Add Organization Modal */}
       {showAddModal && (
