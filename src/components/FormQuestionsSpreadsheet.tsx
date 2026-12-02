@@ -4,15 +4,41 @@ import React, { useState } from "react";
 import { Plus, Split, Trash2, Columns, Copy, Check, GripVertical, Eraser, AlertTriangle, HelpCircle } from "lucide-react";
 
 function ColumnTooltip({ text }: { text: string }) {
+  const [coords, setCoords] = useState<{ top: number; left: number } | null>(null);
+
+  const handleMouseEnter = (e: React.MouseEvent<HTMLSpanElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const tooltipWidth = 224;
+    const left = Math.min(
+      Math.max(12, rect.left),
+      window.innerWidth - tooltipWidth - 16
+    );
+    setCoords({ top: rect.bottom + 6, left });
+  };
+
   return (
-    <span className="relative group inline-flex items-center ml-1 align-middle">
+    <span
+      className="inline-flex items-center ml-1 align-middle"
+      onMouseEnter={handleMouseEnter}
+      onMouseLeave={() => setCoords(null)}
+    >
       <HelpCircle className="w-3.5 h-3.5 text-[#36B4FF] cursor-help shrink-0" />
-      <span
-        style={{ backgroundColor: "#0F172A", color: "#FFFFFF" }}
-        className="hidden group-hover:block absolute left-0 top-full mt-1.5 z-50 w-56 p-2 rounded-lg text-[11px] font-normal shadow-xl leading-snug border border-slate-700 whitespace-normal text-left"
-      >
-        {text}
-      </span>
+      {coords && (
+        <span
+          style={{
+            position: "fixed",
+            top: coords.top,
+            left: coords.left,
+            width: 224,
+            backgroundColor: "#0F172A",
+            color: "#FFFFFF",
+            zIndex: 9999,
+          }}
+          className="pointer-events-none p-2 rounded-lg text-[11px] font-normal shadow-xl leading-snug border border-slate-700 whitespace-normal text-left"
+        >
+          {text}
+        </span>
+      )}
     </span>
   );
 }
