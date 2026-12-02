@@ -89,6 +89,15 @@ export default function AdminSettingsPage() {
   const [editError, setEditError] = useState<string | null>(null);
   const [showAddUserModal, setShowAddUserModal] = useState(false);
 
+  // Create Role Form State
+  const [showCreateRole, setShowCreateRole] = useState(false);
+  const [roleName, setRoleName] = useState("");
+  const [roleKey, setRoleKey] = useState("");
+  const [roleScope, setRoleScope] = useState("SELF");
+  const [roleDescription, setRoleDescription] = useState("");
+  const [creatingRole, setCreatingRole] = useState(false);
+  const [roleError, setRoleError] = useState<string | null>(null);
+
   const loadSettings = useCallback(async () => {
     try {
       const res = await fetch("/payroll/api/organizations", { cache: "no-store" });
@@ -142,6 +151,40 @@ export default function AdminSettingsPage() {
       }
     } catch {
       // handled silently
+    }
+  };
+
+  const handleCreateRole = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setCreatingRole(true);
+    setRoleError(null);
+    try {
+      const res = await fetch("/payroll/api/roles", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: roleName.trim(),
+          key: roleKey.trim() || undefined,
+          defaultScope: roleScope,
+          description: roleDescription.trim(),
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        throw new Error(json.error || "Failed to create role");
+      }
+      setRoleName("");
+      setRoleKey("");
+      setRoleScope("SELF");
+      setRoleDescription("");
+      setShowCreateRole(false);
+      if (drawerOrgId) {
+        await refreshDrawer(drawerOrgId);
+      }
+    } catch (err: any) {
+      setRoleError(err.message);
+    } finally {
+      setCreatingRole(false);
     }
   };
 
@@ -750,30 +793,142 @@ export default function AdminSettingsPage() {
 
                   {/* Tab 3: Roles */}
                   {drawerTab === "roles" && (
-                    <div className="space-y-3">
-                      {drawerData.roles.map((r) => (
-                        <div
-                          key={r.key}
-                          className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/40 flex items-start justify-between gap-3"
+                    <div className="space-y-4">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                          {drawerData.roles.length} Configured Roles
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setRoleError(null);
+                            setShowCreateRole((v) => !v);
+                          }}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#293381] hover:bg-[#1F2664] text-white text-xs font-semibold transition shadow-sm"
                         >
-                          <div className="space-y-1">
-                            <div className="flex items-center gap-2">
-                              <span className="text-xs font-bold text-slate-900 dark:text-white">
-                                {r.name}
-                              </span>
-                              <span className="px-2 py-0.5 rounded text-[10px] font-mono bg-[#EBF7FF] text-[#293381] dark:bg-[#36B4FF]/15 dark:text-[#36B4FF]">
-                                {r.defaultScope}
-                              </span>
-                            </div>
-                            <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                              {r.description}
-                            </p>
+                          <Plus className="w-3.5 h-3.5" />
+                          Create Role
+                        </button>
+                      </div>
+
+                      {showCreateRole && (
+                        <form
+                          onSubmit={handleCreateRole}
+                          className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-[#36B4FF]/40 space-y-3"
+                        >
+                          <div className="text-xs font-bold text-[#293381] dark:text-[#36B4FF] uppercase tracking-wider">
+                            New Role Definition
                           </div>
-                          <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300 whitespace-nowrap">
-                            {r.userCount} {r.userCount === 1 ? "User" : "Users"}
-                          </span>
-                        </div>
-                      ))}
+
+                          {roleError && (
+                            <div className="text-xs text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800 rounded-lg px-3 py-2">
+                              {roleError}
+                            </div>
+                          )}
+
+                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                            <div>
+                              <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                                Role Name *
+                              </label>
+                              <input
+                                type="text"
+                                required
+                                value={roleName}
+                                onChange={(e) => setRoleName(e.target.value)}
+                                placeholder="e.g. Payroll Auditor"
+                                className="w-full px-3 py-1.5 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#36B4FF]"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                                Key (Optional)
+                              </label>
+                              <input
+                                type="text"
+                                value={roleKey}
+                                onChange={(e) => setRoleKey(e.target.value)}
+                                placeholder="PAYROLL_AUDITOR"
+                                className="w-full px-3 py-1.5 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-xs font-mono uppercase text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#36B4FF]"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                                Default Scope *
+                              </label>
+                              <select
+                                value={roleScope}
+                                onChange={(e) => setRoleScope(e.target.value)}
+                                className="w-full px-3 py-1.5 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#36B4FF]"
+                              >
+                                <option value="ORGANIZATION">ORGANIZATION</option>
+                                <option value="DEPARTMENT">DEPARTMENT</option>
+                                <option value="TEAM">TEAM</option>
+                                <option value="DIRECT_REPORTS">DIRECT_REPORTS</option>
+                                <option value="SELF">SELF</option>
+                              </select>
+                            </div>
+                          </div>
+
+                          <div>
+                            <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                              Description *
+                            </label>
+                            <input
+                              type="text"
+                              required
+                              value={roleDescription}
+                              onChange={(e) => setRoleDescription(e.target.value)}
+                              placeholder="Describe permissions and responsibilities for this role..."
+                              className="w-full px-3 py-1.5 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#36B4FF]"
+                            />
+                          </div>
+
+                          <div className="flex items-center justify-end gap-2 pt-1">
+                            <button
+                              type="button"
+                              onClick={() => setShowCreateRole(false)}
+                              className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition"
+                            >
+                              Cancel
+                            </button>
+                            <button
+                              type="submit"
+                              disabled={creatingRole}
+                              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#293381] hover:bg-[#1F2664] text-white text-xs font-semibold transition disabled:opacity-50"
+                            >
+                              {creatingRole && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                              Save Role
+                            </button>
+                          </div>
+                        </form>
+                      )}
+
+                      <div className="space-y-3">
+                        {drawerData.roles.map((r) => (
+                          <div
+                            key={r.key}
+                            className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/40 flex items-start justify-between gap-3"
+                          >
+                            <div className="space-y-1">
+                              <div className="flex items-center gap-2">
+                                <span className="text-xs font-bold text-slate-900 dark:text-white">
+                                  {r.name}
+                                </span>
+                                <span className="px-2 py-0.5 rounded text-[10px] font-mono bg-[#EBF7FF] text-[#293381] dark:bg-[#36B4FF]/15 dark:text-[#36B4FF]">
+                                  {r.defaultScope}
+                                </span>
+                              </div>
+                              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                                {r.description}
+                              </p>
+                            </div>
+                            <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300 whitespace-nowrap">
+                              {r.userCount} {r.userCount === 1 ? "User" : "Users"}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
                     </div>
                   )}
 
