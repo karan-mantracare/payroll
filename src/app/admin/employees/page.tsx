@@ -14,13 +14,11 @@ import {
   Loader2,
   ChevronLeft,
   ChevronRight,
-  UserCheck,
   Briefcase,
-  AlertCircle,
-  X,
   Download,
 } from "lucide-react";
 import { useAuth } from "@/components/AuthGate";
+import AddEmployeeModal from "@/components/AddEmployeeModal";
 
 export default function AdminEmployeesPage() {
   const { user } = useAuth();
@@ -43,20 +41,6 @@ export default function AdminEmployeesPage() {
 
   // Create Employee Modal
   const [showCreateModal, setShowCreateModal] = useState(false);
-  const [creating, setCreating] = useState(false);
-  const [createError, setCreateError] = useState<string | null>(null);
-  const [createForm, setCreateForm] = useState({
-    name: "",
-    email: "",
-    employeeCode: "",
-    departmentId: "",
-    locationId: "",
-    jobTitle: "",
-    employmentType: "FULL_TIME",
-    probationStatus: "IN_PROBATION",
-    joinedDate: new Date().toISOString().split("T")[0],
-    phone: "",
-  });
 
   const fetchEmployees = useCallback(async (pageToFetch = pagination.page) => {
     setLoading(true);
@@ -95,44 +79,6 @@ export default function AdminEmployeesPage() {
     } else {
       setSortBy(field);
       setSortOrder("asc");
-    }
-  };
-
-  const handleCreateSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setCreating(true);
-    setCreateError(null);
-
-    try {
-      const res = await fetch("/payroll/api/employees", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(createForm),
-      });
-
-      const json = await res.json();
-      if (!res.ok) {
-        throw new Error(json.error || "Failed to create employee");
-      }
-
-      setShowCreateModal(false);
-      setCreateForm({
-        name: "",
-        email: "",
-        employeeCode: "",
-        departmentId: "",
-        locationId: "",
-        jobTitle: "",
-        employmentType: "FULL_TIME",
-        probationStatus: "IN_PROBATION",
-        joinedDate: new Date().toISOString().split("T")[0],
-        phone: "",
-      });
-      fetchEmployees(1);
-    } catch (err: any) {
-      setCreateError(err.message);
-    } finally {
-      setCreating(false);
     }
   };
 
@@ -404,179 +350,13 @@ export default function AdminEmployeesPage() {
         )}
       </div>
 
-      {/* New Employee Modal */}
-      {showCreateModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl w-full max-w-xl shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
-            <div className="flex items-center justify-between p-5 border-b border-slate-200 dark:border-slate-800">
-              <div className="flex items-center gap-2">
-                <UserCheck className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />
-                <h2 className="text-lg font-bold text-slate-900 dark:text-white">
-                  Add New Employee Profile
-                </h2>
-              </div>
-              <button
-                onClick={() => setShowCreateModal(false)}
-                className="p-1 rounded-md text-slate-400 hover:text-slate-600 dark:hover:text-white"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <form onSubmit={handleCreateSubmit} className="p-6 space-y-4">
-              {createError && (
-                <div className="p-3 rounded-lg bg-rose-500/10 border border-rose-500/20 text-rose-600 dark:text-rose-400 text-xs flex items-center gap-2">
-                  <AlertCircle className="w-4 h-4 shrink-0" />
-                  <span>{createError}</span>
-                </div>
-              )}
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    Full Name *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={createForm.name}
-                    onChange={(e) => setCreateForm({ ...createForm, name: e.target.value })}
-                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                    placeholder="e.g. John Doe"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    Work Email *
-                  </label>
-                  <input
-                    type="email"
-                    required
-                    value={createForm.email}
-                    onChange={(e) => setCreateForm({ ...createForm, email: e.target.value })}
-                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                    placeholder="john@mantracare.com"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    Employee ID (Optional)
-                  </label>
-                  <input
-                    type="text"
-                    value={createForm.employeeCode}
-                    onChange={(e) => setCreateForm({ ...createForm, employeeCode: e.target.value })}
-                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500 uppercase font-mono"
-                    placeholder="Auto-generated if empty"
-                  />
-                  <p className="text-[11px] text-slate-400 mt-1">Leave empty to use configured sequence</p>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    Designation / Job Title *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={createForm.jobTitle}
-                    onChange={(e) => setCreateForm({ ...createForm, jobTitle: e.target.value })}
-                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                    placeholder="Senior Software Engineer"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    Department *
-                  </label>
-                  <select
-                    required
-                    value={createForm.departmentId}
-                    onChange={(e) => setCreateForm({ ...createForm, departmentId: e.target.value })}
-                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                  >
-                    <option value="">Select Department</option>
-                    {filters.departments.map((d) => (
-                      <option key={d.id} value={d.id}>
-                        {d.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    Location *
-                  </label>
-                  <select
-                    required
-                    value={createForm.locationId}
-                    onChange={(e) => setCreateForm({ ...createForm, locationId: e.target.value })}
-                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                  >
-                    <option value="">Select Location</option>
-                    {filters.locations.map((l) => (
-                      <option key={l.id} value={l.id}>
-                        {l.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    Employment Type
-                  </label>
-                  <select
-                    value={createForm.employmentType}
-                    onChange={(e) => setCreateForm({ ...createForm, employmentType: e.target.value })}
-                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                  >
-                    <option value="FULL_TIME">Full Time</option>
-                    <option value="PART_TIME">Part Time</option>
-                    <option value="CONTRACT">Contract</option>
-                    <option value="INTERN">Intern</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    Joining Date *
-                  </label>
-                  <input
-                    type="date"
-                    required
-                    value={createForm.joinedDate}
-                    onChange={(e) => setCreateForm({ ...createForm, joinedDate: e.target.value })}
-                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                  />
-                </div>
-              </div>
-
-              <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-200 dark:border-slate-800">
-                <button
-                  type="button"
-                  onClick={() => setShowCreateModal(false)}
-                  className="px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 text-sm font-medium transition"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={creating}
-                  className="px-5 py-2 rounded-lg bg-[#293381] hover:bg-[#1F2664] text-white text-sm font-semibold transition disabled:opacity-50 flex items-center gap-2 shadow-sm"
-                >
-                  {creating && <Loader2 className="w-4 h-4 animate-spin" />}
-                  <span>{creating ? "Creating Profile..." : "Save Employee"}</span>
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+      <AddEmployeeModal
+        isOpen={showCreateModal}
+        onClose={() => setShowCreateModal(false)}
+        onSuccess={() => fetchEmployees(1)}
+        departments={filters.departments}
+        locations={filters.locations}
+      />
     </div>
   );
 }
