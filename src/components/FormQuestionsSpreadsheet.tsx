@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import { createPortal } from "react-dom";
 import { Plus, Split, Trash2, Columns, Copy, Check, GripVertical, Eraser, AlertTriangle, HelpCircle } from "lucide-react";
 
 function ColumnTooltip({ text }: { text: string }) {
@@ -23,22 +24,25 @@ function ColumnTooltip({ text }: { text: string }) {
       onMouseLeave={() => setCoords(null)}
     >
       <HelpCircle className="w-3.5 h-3.5 text-[#36B4FF] cursor-help shrink-0" />
-      {coords && (
-        <span
-          style={{
-            position: "fixed",
-            top: coords.top,
-            left: coords.left,
-            width: 224,
-            backgroundColor: "#0F172A",
-            color: "#FFFFFF",
-            zIndex: 9999,
-          }}
-          className="pointer-events-none p-2 rounded-lg text-[11px] font-normal shadow-xl leading-snug border border-slate-700 whitespace-normal text-left"
-        >
-          {text}
-        </span>
-      )}
+      {coords &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <span
+            style={{
+              position: "fixed",
+              top: coords.top,
+              left: coords.left,
+              width: 224,
+              backgroundColor: "#0F172A",
+              color: "#FFFFFF",
+              zIndex: 99999,
+            }}
+            className="pointer-events-none p-2 rounded-lg text-[11px] font-normal shadow-xl leading-snug border border-slate-700 whitespace-normal text-left"
+          >
+            {text}
+          </span>,
+          document.body
+        )}
     </span>
   );
 }

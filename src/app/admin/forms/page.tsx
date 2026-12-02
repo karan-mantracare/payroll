@@ -156,6 +156,28 @@ export default function AdminFormsPage() {
       );
   }, [questions]);
 
+  const validQuestionsCount = useMemo(
+    () =>
+      questions.filter((q) => q.type !== "PAGE_BREAK" && q.text.trim().length > 0)
+        .length,
+    [questions]
+  );
+
+  const hasBlankOptionScoreError = useMemo(() => {
+    if (!scoringEnabled) return false;
+    return questions.some(
+      (q) =>
+        q.type !== "PAGE_BREAK" &&
+        q.type !== "TEXT" &&
+        (q.options || []).some(
+          (o) => !o.label.trim() && Number(o.score || 0) !== 0
+        )
+    );
+  }, [questions, scoringEnabled]);
+
+  const isFormInvalid =
+    !formTitle.trim() || validQuestionsCount === 0 || hasBlankOptionScoreError;
+
   const openCreateModal = () => {
     setEditingFormId(null);
     setDrawerMode("builder");
@@ -707,8 +729,9 @@ export default function AdminFormsPage() {
                   </button>
                   <button
                     type="button"
+                    disabled={isFormInvalid}
                     onClick={() => setDrawerMode("preview")}
-                    className={`inline-flex items-center gap-1 px-3 py-1 rounded-md font-semibold transition ${
+                    className={`inline-flex items-center gap-1 px-3 py-1 rounded-md font-semibold transition disabled:opacity-40 disabled:cursor-not-allowed ${
                       drawerMode === "preview"
                         ? "bg-white dark:bg-slate-900 text-[#293381] dark:text-[#36B4FF] shadow-xs"
                         : "text-slate-600 dark:text-slate-400"
@@ -903,8 +926,8 @@ export default function AdminFormsPage() {
                   </button>
                   <button
                     type="submit"
-                    disabled={savingForm}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#293381] hover:bg-[#1F2664] text-white text-xs font-semibold transition disabled:opacity-50"
+                    disabled={savingForm || isFormInvalid}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#293381] hover:bg-[#1F2664] text-white text-xs font-semibold transition disabled:opacity-40 disabled:cursor-not-allowed"
                   >
                     {savingForm && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                     {editingFormId ? "Save & Preview" : "Create & Preview"}
