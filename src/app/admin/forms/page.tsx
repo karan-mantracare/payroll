@@ -18,6 +18,7 @@ import {
   XCircle,
   ArrowLeft,
   MonitorPlay,
+  AlertTriangle,
 } from "lucide-react";
 import FormQuestionsSpreadsheet, {
   FormQuestion,
@@ -175,8 +176,17 @@ export default function AdminFormsPage() {
     );
   }, [questions, scoringEnabled]);
 
-  const isFormInvalid =
-    !formTitle.trim() || validQuestionsCount === 0 || hasBlankOptionScoreError;
+  const disabledReasons = useMemo(() => {
+    const reasons: string[] = [];
+    if (!formTitle.trim()) reasons.push("Enter a Form Title");
+    if (validQuestionsCount === 0) reasons.push("Add at least one question");
+    if (hasBlankOptionScoreError) {
+      reasons.push("Fix blank option(s) that have a score");
+    }
+    return reasons;
+  }, [formTitle, validQuestionsCount, hasBlankOptionScoreError]);
+
+  const isFormInvalid = disabledReasons.length > 0;
 
   const openCreateModal = () => {
     setEditingFormId(null);
@@ -730,6 +740,7 @@ export default function AdminFormsPage() {
                   <button
                     type="button"
                     disabled={isFormInvalid}
+                    title={isFormInvalid ? disabledReasons.join(" • ") : undefined}
                     onClick={() => setDrawerMode("preview")}
                     className={`inline-flex items-center gap-1 px-3 py-1 rounded-md font-semibold transition disabled:opacity-40 disabled:cursor-not-allowed ${
                       drawerMode === "preview"
@@ -916,22 +927,33 @@ export default function AdminFormsPage() {
                   scoringEnabled={scoringEnabled}
                 />
 
-                <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-200 dark:border-slate-800">
-                  <button
-                    type="button"
-                    onClick={() => setShowFormModal(false)}
-                    className="px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-semibold"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={savingForm || isFormInvalid}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#293381] hover:bg-[#1F2664] text-white text-xs font-semibold transition disabled:opacity-40 disabled:cursor-not-allowed"
-                  >
-                    {savingForm && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                    {editingFormId ? "Save & Preview" : "Create & Preview"}
-                  </button>
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-slate-200 dark:border-slate-800">
+                  <div className="min-w-0">
+                    {isFormInvalid && (
+                      <p className="inline-flex items-center gap-1.5 text-xs font-medium text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 px-2.5 py-1.5 rounded-lg">
+                        <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                        <span>{disabledReasons.join(" • ")}</span>
+                      </p>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-3 ml-auto">
+                    <button
+                      type="button"
+                      onClick={() => setShowFormModal(false)}
+                      className="px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-semibold"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={savingForm || isFormInvalid}
+                      title={isFormInvalid ? disabledReasons.join(" • ") : undefined}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#293381] hover:bg-[#1F2664] text-white text-xs font-semibold transition disabled:opacity-40 disabled:cursor-not-allowed"
+                    >
+                      {savingForm && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                      {editingFormId ? "Save & Preview" : "Create & Preview"}
+                    </button>
+                  </div>
                 </div>
               </form>
             )}
