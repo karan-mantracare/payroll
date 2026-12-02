@@ -212,6 +212,21 @@ export default function AdminFormsPage() {
     setFormError(null);
 
     try {
+      if (scoringEnabled) {
+        for (let i = 0; i < questions.length; i++) {
+          const q = questions[i];
+          if (q.type === "PAGE_BREAK" || q.type === "TEXT") continue;
+          const badOptIdx = (q.options || []).findIndex(
+            (o) => !o.label.trim() && Number(o.score || 0) !== 0
+          );
+          if (badOptIdx !== -1) {
+            throw new Error(
+              `Row ${i + 1} (Option ${badOptIdx + 1}): Score cannot be set on a blank option. Clear the score to 0 or enter option text.`
+            );
+          }
+        }
+      }
+
       const clampedPass = Math.min(Math.max(0, Number(passingScore) || 0), totalOptionScoreSum);
       const payload = {
         title: formTitle.trim(),

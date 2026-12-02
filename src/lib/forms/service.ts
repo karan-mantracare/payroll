@@ -404,24 +404,26 @@ export function evaluateFormSubmission(
   for (const q of form.questions) {
     if (q.type === "TEXT" || q.type === "PAGE_BREAK") continue;
 
+    const validOptions = (q.options || []).filter((o) => o.label.trim().length > 0);
+
     if (q.type === "SINGLE_CHOICE") {
-      const maxOpt = q.options.reduce((m, o) => Math.max(m, Number(o.score || 0)), 0);
+      const maxOpt = validOptions.reduce((m, o) => Math.max(m, Number(o.score || 0)), 0);
       maxScore += maxOpt;
 
       const selectedId = answers[q.id];
-      const opt = q.options.find((o) => o.id === selectedId);
+      const opt = validOptions.find((o) => o.id === selectedId);
       if (opt) {
         totalScore += Number(opt.score || 0);
       }
     } else if (q.type === "MULTIPLE_CHOICE") {
-      const positiveSum = q.options
+      const positiveSum = validOptions
         .filter((o) => Number(o.score || 0) > 0)
         .reduce((sum, o) => sum + Number(o.score || 0), 0);
       maxScore += positiveSum;
 
       const selectedIds = Array.isArray(answers[q.id]) ? (answers[q.id] as string[]) : [];
       for (const sid of selectedIds) {
-        const opt = q.options.find((o) => o.id === sid);
+        const opt = validOptions.find((o) => o.id === sid);
         if (opt) {
           totalScore += Number(opt.score || 0);
         }

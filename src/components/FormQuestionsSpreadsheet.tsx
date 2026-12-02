@@ -433,6 +433,20 @@ export default function FormQuestionsSpreadsheet({
       )}
 
       {/* Spreadsheet Table Container (Scrollable X & Y, No Word Wrap) */}
+      {scoringEnabled &&
+        questions.some(
+          (q) =>
+            q.type !== "PAGE_BREAK" &&
+            q.type !== "TEXT" &&
+            (q.options || []).some((o) => !o.label.trim() && Number(o.score || 0) !== 0)
+        ) && (
+          <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-300 dark:border-rose-800 flex items-center gap-2 text-xs text-rose-700 dark:text-rose-200 font-semibold">
+            <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
+            <span>
+              Error: A score is entered for a blank option. Leave score as 0 for blank options, or enter option text.
+            </span>
+          </div>
+        )}
       <div className="border border-slate-300 dark:border-slate-700 rounded-xl overflow-auto max-h-[420px] bg-white dark:bg-slate-900 shadow-xs">
         <table className="border-collapse text-xs whitespace-nowrap w-max min-w-full">
           <thead className="sticky top-0 z-20 bg-slate-100 dark:bg-slate-800 border-b border-slate-300 dark:border-slate-700">
@@ -637,7 +651,7 @@ export default function FormQuestionsSpreadsheet({
                             onChange={(e) =>
                               updateOption(q.id, oIdx, { label: e.target.value })
                             }
-                            placeholder={`Option ${oIdx + 1}`}
+                            placeholder="Leave blank to skip"
                             className="w-full min-w-[150px] px-2.5 py-1.5 bg-transparent focus:bg-white dark:focus:bg-slate-950 rounded text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-[#36B4FF]"
                           />
                         )}
@@ -649,10 +663,16 @@ export default function FormQuestionsSpreadsheet({
                   {scoringEnabled &&
                     optionHeaders.map((_, oIdx) => {
                       const opt = q.options?.[oIdx] || { id: "", label: "", score: 0 };
+                      const hasBlankOptionScoreError =
+                        q.type !== "TEXT" && !opt.label.trim() && Number(opt.score || 0) !== 0;
                       return (
                         <td
                           key={`score-c-${q.id}-${oIdx}`}
-                          className="p-1 border-r border-slate-200 dark:border-slate-800 bg-[#EBF7FF]/25 dark:bg-[#36B4FF]/5"
+                          className={`p-1 border-r border-slate-200 dark:border-slate-800 ${
+                            hasBlankOptionScoreError
+                              ? "bg-rose-50 dark:bg-rose-950/40"
+                              : "bg-[#EBF7FF]/25 dark:bg-[#36B4FF]/5"
+                          }`}
                         >
                           {q.type === "TEXT" ? (
                             <span className="px-2 text-[11px] text-slate-400 italic">--</span>
@@ -668,7 +688,16 @@ export default function FormQuestionsSpreadsheet({
                                   score: Number(e.target.value) || 0,
                                 })
                               }
-                              className="w-full min-w-[100px] px-2.5 py-1.5 bg-transparent focus:bg-white dark:focus:bg-slate-950 rounded text-xs font-mono text-center text-[#293381] dark:text-[#36B4FF] font-bold focus:outline-none focus:ring-1 focus:ring-[#36B4FF]"
+                              title={
+                                hasBlankOptionScoreError
+                                  ? "Error: Score cannot be set when option is blank"
+                                  : undefined
+                              }
+                              className={`w-full min-w-[100px] px-2.5 py-1.5 rounded text-xs font-mono text-center font-bold focus:outline-none focus:ring-1 ${
+                                hasBlankOptionScoreError
+                                  ? "bg-rose-100/80 text-rose-700 border border-rose-400 focus:ring-rose-500"
+                                  : "bg-transparent focus:bg-white dark:focus:bg-slate-950 text-[#293381] dark:text-[#36B4FF] focus:ring-[#36B4FF]"
+                              }`}
                             />
                           )}
                         </td>
