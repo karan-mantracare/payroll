@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { asc, sql } from "drizzle-orm";
 import { getSessionContext } from "@/lib/auth/session";
 import { db } from "@/lib/db/client";
-import { departments, locations, organizations } from "@/lib/db/schema";
+import { departments, employees, locations, organizations } from "@/lib/db/schema";
 
 export async function GET() {
   try {
@@ -12,17 +12,47 @@ export async function GET() {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const [orgs, deptCountRes, locCountRes] = await Promise.all([
+    const [orgs, empCounts, deptCounts, locCounts] = await Promise.all([
       db.select().from(organizations).orderBy(asc(organizations.createdAt)),
-      db.select({ count: sql<number>`count(*)` }).from(departments),
-      db.select({ count: sql<number>`count(*)` }).from(locations),
+      db
+        .select({
+          organizationId: employees.organizationId,
+          count: sql<number>`count(*)`,
+        })
+        .from(employees)
+        .groupBy(employees.organizationId),
+      db
+        .select({
+          organizationId: departments.organizationId,
+          count: sql<number>`count(*)`,
+        })
+        .from(departments)
+        .groupBy(departments.organizationId),
+      db
+        .select({
+          organizationId: locations.organizationId,
+          count: sql<number>`count(*)`,
+        })
+        .from(locations)
+        .groupBy(locations.organizationId),
     ]);
 
+    const empMap = new Map(empCounts.map((r) => [r.organizationId, Number(r.count)]));
+    const deptMap = new Map(deptCounts.map((r) => [r.organizationId, Number(r.count)]));
+    const locMap = new Map(locCounts.map((r) => [r.organizationId, Number(r.count)]));
+
+    const enrichedOrgs = orgs.map((org) => ({
+      ...org,
+      userCount: empMap.get(org.id) ?? 0,
+      departmentCount: deptMap.get(org.id) ?? 0,
+      locationCount: locMap.get(org.id) ?? 0,
+    }));
+
     return NextResponse.json({
-      organizations: orgs,
+      organizations: enrichedOrgs,
       counts: {
-        departments: Number(deptCountRes[0]?.count ?? 0),
-        locations: Number(locCountRes[0]?.count ?? 0),
+        departments: Array.from(deptMap.values()).reduce((a, b) => a + b, 0),
+        locations: Array.from(locMap.values()).reduce((a, b) => a + b, 0),
       },
     });
   } catch (err: any) {
@@ -78,7 +108,17 @@ export async function POST(req: NextRequest) {
 
     await db.insert(organizations).values(newOrg);
 
-    return NextResponse.json({ organization: newOrg }, { status: 201 });
+    return NextResponse.json(
+      {
+        organization: {
+          ...newOrg,
+          userCount: 0,
+          departmentCount: 0,
+          locationCount: 0,
+        },
+      },
+      { status: 201 }
+    );
   } catch (err: any) {
     return NextResponse.json(
       { error: "Failed to create company", details: err.message },
