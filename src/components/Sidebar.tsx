@@ -29,6 +29,7 @@ import {
   X,
   Server,
   Calculator,
+  FileText,
 } from "lucide-react";
 
 interface NavItem {
@@ -53,6 +54,7 @@ const ADMIN_NAV_ITEMS: NavItem[] = [
   { name: "Notifications", href: "/admin/notifications", icon: Bell },
   { name: "Reports & Analytics", href: "/admin/reports", icon: BarChart3 },
   { name: "Org Settings", href: "/admin/settings", icon: Sliders },
+  { name: "Forms", href: "/admin/forms", icon: FileText },
   { name: "Access & Admin", href: "/admin/access", icon: ShieldAlert },
 ];
 

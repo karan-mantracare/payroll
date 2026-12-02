@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { eq, sql } from "drizzle-orm";
 import { getSessionContext } from "@/lib/auth/session";
 import { db } from "@/lib/db/client";
+import { listForms } from "@/lib/forms/service";
 import {
   departments,
   employees,
@@ -33,7 +34,7 @@ export async function GET(
       return NextResponse.json({ error: "Organization not found" }, { status: 404 });
     }
 
-    const [orgDepts, orgLocs, orgUsers, allRoles, roleCounts] = await Promise.all([
+    const [orgDepts, orgLocs, orgUsers, allRoles, roleCounts, orgForms] = await Promise.all([
       db.select().from(departments).where(eq(departments.organizationId, id)),
       db.select().from(locations).where(eq(locations.organizationId, id)),
       db
@@ -62,6 +63,7 @@ export async function GET(
         .innerJoin(employees, eq(userRoles.userId, employees.userId))
         .where(eq(employees.organizationId, id))
         .groupBy(userRoles.roleKey),
+      listForms(id),
     ]);
 
     const deptMap = new Map(orgDepts.map((d) => [d.id, d.name]));
@@ -79,43 +81,15 @@ export async function GET(
       userCount: roleCountMap.get(r.key) ?? 0,
     }));
 
-    const forms = [
-      {
-        id: "form_jml_onboarding",
-        name: "JML Joiner / New Employee Form",
-        category: "Lifecycle",
-        fields: ["Name", "Email", "Number", "DOB", "Gender", "Position"],
-        status: "ACTIVE",
-      },
-      {
-        id: "form_leave_request",
-        name: "Leave & Time-Off Application",
-        category: "Leaves",
-        fields: ["Leave Type", "From Date", "To Date", "Reason"],
-        status: "ACTIVE",
-      },
-      {
-        id: "form_shift_change",
-        name: "Shift Change Request Form",
-        category: "Shifts",
-        fields: ["Requested Shift", "Effective Date", "Reason"],
-        status: "ACTIVE",
-      },
-      {
-        id: "form_attendance_reg",
-        name: "Attendance Regularization Form",
-        category: "Attendance",
-        fields: ["Date", "Check-In Time", "Check-Out Time", "Remarks"],
-        status: "ACTIVE",
-      },
-      {
-        id: "form_profile_update",
-        name: "Profile Change Request Form",
-        category: "Employee Master",
-        fields: ["Field Name", "Requested Value", "Supporting Note"],
-        status: "ACTIVE",
-      },
-    ];
+    const forms = orgForms.map((f) => ({
+      id: f.id,
+      name: f.title,
+      category: f.category,
+      fields: f.questions.map((q) => q.text),
+      status: f.status,
+      entryCount: f.entryCount ?? 0,
+      scoringEnabled: f.scoringEnabled,
+    }));
 
     return NextResponse.json({
       organization: orgRows[0],
