@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { Plus, Split, Trash2, Columns, Copy, Check, GripVertical } from "lucide-react";
+import { Plus, Split, Trash2, Columns, Copy, Check, GripVertical, Eraser, AlertTriangle } from "lucide-react";
 
 export type QuestionType = "SINGLE_CHOICE" | "MULTIPLE_CHOICE" | "TEXT" | "PAGE_BREAK";
 
@@ -51,6 +51,7 @@ export default function FormQuestionsSpreadsheet({
   const [copiedGrid, setCopiedGrid] = useState(false);
   const [draggedRowIdx, setDraggedRowIdx] = useState<number | null>(null);
   const [dragOverRowIdx, setDragOverRowIdx] = useState<number | null>(null);
+  const [showClearWarning, setShowClearWarning] = useState(false);
 
   // Ensure optionHeaders grows if loaded form has more options
   if (optionHeaders.length < maxOptionsCount) {
@@ -277,6 +278,23 @@ export default function FormQuestionsSpreadsheet({
     }
   };
 
+  const handleClearAll = () => {
+    setOptionHeaders(["Option 1", "Option 2"]);
+    onChange([
+      {
+        id: makeId("q"),
+        sortOrder: 1,
+        text: "",
+        type: "SINGLE_CHOICE",
+        options: [
+          { id: makeId("opt"), label: "", score: 0 },
+          { id: makeId("opt"), label: "", score: 0 },
+        ],
+      },
+    ]);
+    setShowClearWarning(false);
+  };
+
   return (
     <div className="space-y-2.5">
       {/* Spreadsheet Toolbar */}
@@ -315,8 +333,44 @@ export default function FormQuestionsSpreadsheet({
           >
             <Split className="w-3.5 h-3.5" /> Add Page Break
           </button>
+          <button
+            type="button"
+            onClick={() => setShowClearWarning(true)}
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300 border border-rose-200 dark:border-rose-800 text-xs font-semibold transition"
+            title="Clear all questions, options, and scores"
+          >
+            <Eraser className="w-3.5 h-3.5" /> Clear All
+          </button>
         </div>
       </div>
+
+      {/* Clear All Data Warning Confirmation */}
+      {showClearWarning && (
+        <div className="p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-300 dark:border-rose-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-2 text-xs text-rose-800 dark:text-rose-200 font-semibold">
+            <AlertTriangle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
+            <span>
+              Warning: You are clearing all data (all questions, options, page breaks, and scores). This cannot be undone.
+            </span>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setShowClearWarning(false)}
+              className="px-3 py-1 rounded-lg border border-rose-300 dark:border-rose-700 text-xs font-semibold text-rose-700 dark:text-rose-200 hover:bg-rose-100 dark:hover:bg-rose-900/40 transition"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={handleClearAll}
+              className="px-3 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold transition shadow-xs"
+            >
+              Yes, Clear All Data
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Spreadsheet Table Container (Scrollable X & Y, No Word Wrap) */}
       <div className="border border-slate-300 dark:border-slate-700 rounded-xl overflow-auto max-h-[420px] bg-white dark:bg-slate-900 shadow-xs">
