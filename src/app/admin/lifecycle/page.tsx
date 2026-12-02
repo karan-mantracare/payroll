@@ -302,6 +302,7 @@ export default function AdminLifecyclePage() {
       <AddEmployeeModal
         isOpen={showCreateModal}
         onClose={() => setShowCreateModal(false)}
+        variant="jml"
         onSuccess={() => {
           setFeedback("New employee profile created.");
           void loadRequests();
