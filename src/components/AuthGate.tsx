@@ -64,6 +64,9 @@ export function AuthGate({ children }: { children: ReactNode }) {
   const abortControllerRef = useRef<AbortController | null>(null);
 
   const isLoginPage = pathname === "/login" || pathname === "/payroll/login";
+  const isPublicFormPage =
+    pathname?.startsWith("/forms/") || pathname?.startsWith("/payroll/forms/");
+  const isPublicRoute = isLoginPage || isPublicFormPage;
   const isRootPath = pathname === "/" || pathname === "/payroll" || pathname === "";
 
   const checkSession = useCallback(async (force = false) => {
@@ -239,11 +242,11 @@ export function AuthGate({ children }: { children: ReactNode }) {
     if (status === "loading") return;
 
     if (status === "unauthenticated") {
-      if (!isLoginPage) {
+      if (!isPublicRoute) {
         window.location.replace("/payroll/login");
       }
     }
-  }, [status, isLoginPage]);
+  }, [status, isPublicRoute]);
 
   const logout = async () => {
     try {
@@ -271,8 +274,8 @@ export function AuthGate({ children }: { children: ReactNode }) {
     Boolean(user?.isSuperAdmin) ||
     (Array.isArray(user?.permissions) && user.permissions.includes("portal.employee.access"));
 
-  // 1. If on login page, render form IMMEDIATELY without waiting for session resolution
-  if (isLoginPage) {
+  // 1. If on login page or public form page, render immediately without waiting for session resolution
+  if (isPublicRoute) {
     return (
       <AuthContext.Provider
         value={{

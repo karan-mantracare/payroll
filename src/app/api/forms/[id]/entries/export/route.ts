@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getSessionContext } from "@/lib/auth/session";
 import { sanitizeCsvCell } from "@/lib/export/csv";
 import { getFormById, listFormEntries } from "@/lib/forms/service";
+import { formatRepeatedAnswer } from "@/lib/forms/logic";
 
 export async function GET(
   _req: NextRequest,
@@ -21,7 +22,13 @@ export async function GET(
 
     const entries = await listFormEntries(id);
 
-    const realQuestions = form.questions.filter((q) => q.type !== "PAGE_BREAK");
+    const realQuestions = form.questions.filter(
+      (q) =>
+        q.type !== "PAGE_BREAK" &&
+        q.type !== "HEADING" &&
+        q.type !== "TEXT_BLOCK" &&
+        q.type !== "BREAK"
+    );
 
     const headers = [
       "Entry ID",
@@ -36,8 +43,16 @@ export async function GET(
 
     const rows = entries.map((entry) => {
       const answerCols = realQuestions.map((q) => {
+        if (q.repeatByQuestionId) {
+          return formatRepeatedAnswer(q, entry.answers);
+        }
         const ans = entry.answers[q.id];
-        if (q.type === "TEXT" || q.type === "NUMBER" || q.type === "DATE") {
+        if (
+          q.type === "TEXT" ||
+          q.type === "EMAIL" ||
+          q.type === "NUMBER" ||
+          q.type === "DATE"
+        ) {
           return String(ans || "");
         }
         if (Array.isArray(ans)) {

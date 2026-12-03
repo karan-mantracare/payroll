@@ -2,7 +2,53 @@
 
 import React, { useState } from "react";
 import { createPortal } from "react-dom";
-import { Plus, Split, Trash2, Columns, Copy, Check, GripVertical, Eraser, AlertTriangle, HelpCircle } from "lucide-react";
+import { Plus, Split, Trash2, Columns, Copy, Check, GripVertical, Eraser, AlertTriangle, HelpCircle, GitBranch, Repeat, X } from "lucide-react";
+import type { VisibilityLogic, VisibilityOperator, VisibilityRule } from "@/lib/forms/logic";
+
+function IconTooltipWrapper({
+  tooltip,
+  children,
+}: {
+  tooltip: string;
+  children: React.ReactNode;
+}) {
+  const [coords, setCoords] = useState<{ top: number; left: number } | null>(null);
+
+  const handleMouseEnter = (e: React.MouseEvent<HTMLSpanElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const left = Math.min(Math.max(12, rect.left + rect.width / 2), window.innerWidth - 100);
+    setCoords({ top: rect.bottom + 6, left });
+  };
+
+  return (
+    <span
+      className="inline-flex items-center"
+      onMouseEnter={handleMouseEnter}
+      onMouseLeave={() => setCoords(null)}
+    >
+      {children}
+      {coords &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <span
+            style={{
+              position: "fixed",
+              top: coords.top,
+              left: coords.left,
+              transform: "translateX(-50%)",
+              backgroundColor: "#0F172A",
+              color: "#FFFFFF",
+              zIndex: 99999,
+            }}
+            className="pointer-events-none px-2.5 py-1 rounded-md text-[11px] font-medium shadow-xl border border-slate-700 whitespace-nowrap"
+          >
+            {tooltip}
+          </span>,
+          document.body
+        )}
+    </span>
+  );
+}
 
 function ColumnTooltip({ text }: { text: string }) {
   const [coords, setCoords] = useState<{ top: number; left: number } | null>(null);
@@ -51,8 +97,12 @@ export type QuestionType =
   | "SINGLE_CHOICE"
   | "MULTIPLE_CHOICE"
   | "TEXT"
+  | "EMAIL"
   | "NUMBER"
   | "DATE"
+  | "HEADING"
+  | "TEXT_BLOCK"
+  | "BREAK"
   | "PAGE_BREAK";
 
 export interface FormOption {
@@ -67,6 +117,12 @@ export interface FormQuestion {
   text: string;
   type: QuestionType;
   required?: boolean;
+  dropdown?: boolean;
+  visibility?: VisibilityLogic;
+  repeatByQuestionId?: string;
+  minValue?: number;
+  maxValue?: number;
+  colSpan?: "auto" | "full";
   options: FormOption[];
 }
 
@@ -104,6 +160,10 @@ export default function FormQuestionsSpreadsheet({
   const [dragOverRowIdx, setDragOverRowIdx] = useState<number | null>(null);
   const [showClearWarning, setShowClearWarning] = useState(false);
   const [pendingDeleteOptionColIdx, setPendingDeleteOptionColIdx] = useState<number | null>(null);
+  const [editingLogicRowId, setEditingLogicRowId] = useState<string | null>(null);
+  const [activeRowIdx, setActiveRowIdx] = useState<number | null>(null);
+  const [activeOptionColIdx, setActiveOptionColIdx] = useState<number | null>(null);
+  const [insertMode, setInsertMode] = useState<"after" | "end">("after");
 
   // Ensure optionHeaders grows if loaded form has more options
   if (optionHeaders.length < maxOptionsCount) {
@@ -115,50 +175,71 @@ export default function FormQuestionsSpreadsheet({
   }
 
   const handleAddOptionColumn = () => {
-    const nextIdx = optionHeaders.length + 1;
-    setOptionHeaders((prev) => [...prev, `Option ${nextIdx}`]);
+    const nextNum = optionHeaders.length + 1;
+    const insertAt =
+      insertMode === "after" &&
+      activeOptionColIdx !== null &&
+      activeOptionColIdx >= 0 &&
+      activeOptionColIdx < optionHeaders.length
+        ? activeOptionColIdx + 1
+        : optionHeaders.length;
+
+    setOptionHeaders((prev) => {
+      const next = [...prev];
+      next.splice(insertAt, 0, `Option ${nextNum}`);
+      return next;
+    });
+    setActiveOptionColIdx(insertAt);
+
     onChange(
       questions.map((q) => {
         if (q.type === "PAGE_BREAK") return q;
         const opts = [...(q.options || [])];
-        while (opts.length < nextIdx) {
+        while (opts.length < optionHeaders.length) {
           opts.push({ id: makeId("opt"), label: "", score: 0 });
         }
+        opts.splice(insertAt, 0, { id: makeId("opt"), label: "", score: 0 });
         return { ...q, options: opts };
       })
     );
   };
 
+  const insertRowAtPosition = (newRow: FormQuestion) => {
+    const insertAt =
+      insertMode === "after" &&
+      activeRowIdx !== null &&
+      activeRowIdx >= 0 &&
+      activeRowIdx < questions.length
+        ? activeRowIdx + 1
+        : questions.length;
+    const next = [...questions];
+    next.splice(insertAt, 0, newRow);
+    onChange(next.map((item, idx) => ({ ...item, sortOrder: idx + 1 })));
+    setActiveRowIdx(insertAt);
+  };
+
   const handleAddQuestion = () => {
-    const nextOrder = questions.length + 1;
-    onChange([
-      ...questions,
-      {
-        id: makeId("q"),
-        sortOrder: nextOrder,
-        text: "",
-        type: "SINGLE_CHOICE",
-        options: Array.from({ length: optionHeaders.length }, () => ({
-          id: makeId("opt"),
-          label: "",
-          score: 0,
-        })),
-      },
-    ]);
+    insertRowAtPosition({
+      id: makeId("q"),
+      sortOrder: questions.length + 1,
+      text: "",
+      type: "SINGLE_CHOICE",
+      options: Array.from({ length: optionHeaders.length }, () => ({
+        id: makeId("opt"),
+        label: "",
+        score: 0,
+      })),
+    });
   };
 
   const handleAddPageBreak = () => {
-    const nextOrder = questions.length + 1;
-    onChange([
-      ...questions,
-      {
-        id: makeId("pb"),
-        sortOrder: nextOrder,
-        text: "--- PAGE BREAK ---",
-        type: "PAGE_BREAK",
-        options: [],
-      },
-    ]);
+    insertRowAtPosition({
+      id: makeId("pb"),
+      sortOrder: questions.length + 1,
+      text: "--- PAGE BREAK ---",
+      type: "PAGE_BREAK",
+      options: [],
+    });
   };
 
   const updateQuestion = (qId: string, patch: Partial<FormQuestion>) => {
@@ -204,7 +285,11 @@ export default function FormQuestionsSpreadsheet({
   const normalizeType = (raw: string): QuestionType => {
     const v = raw.trim().toLowerCase();
     if (v.includes("page")) return "PAGE_BREAK";
+    if (v.includes("head")) return "HEADING";
+    if (v.includes("block") || v.includes("paragraph") || v.includes("info")) return "TEXT_BLOCK";
+    if (v === "break" || v.includes("separator") || v.includes("divider")) return "BREAK";
     if (v.includes("multi")) return "MULTIPLE_CHOICE";
+    if (v === "email" || v === "e-mail") return "EMAIL";
     if (v === "number" || v.includes("numeric")) return "NUMBER";
     if (v === "date") return "DATE";
     if (v === "text" || v.includes("short")) return "TEXT";
@@ -373,44 +458,88 @@ export default function FormQuestionsSpreadsheet({
           Questions &amp; Options Grid ({questions.filter((q) => q.type !== "PAGE_BREAK").length} Questions)
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => void handleCopyGrid()}
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-200 border border-slate-300 dark:border-slate-700 text-xs font-semibold transition"
-            title="Copy grid to paste into Excel"
+          <IconTooltipWrapper tooltip={copiedGrid ? "Copied!" : "Copy Grid (paste into Excel / Sheets)"}>
+            <button
+              type="button"
+              onClick={() => void handleCopyGrid()}
+              aria-label="Copy Grid"
+              className="inline-flex items-center justify-center p-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-200 border border-slate-300 dark:border-slate-700 transition"
+            >
+              {copiedGrid ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4" />}
+            </button>
+          </IconTooltipWrapper>
+
+          <IconTooltipWrapper tooltip="Add Option Column">
+            <button
+              type="button"
+              onClick={handleAddOptionColumn}
+              aria-label="Add Option Column"
+              className="inline-flex items-center justify-center p-2 rounded-lg bg-[#EBF7FF] hover:bg-[#D6EEFF] text-[#293381] dark:bg-[#36B4FF]/15 dark:text-[#36B4FF] border border-[#36B4FF]/30 transition"
+            >
+              <Columns className="w-4 h-4" />
+            </button>
+          </IconTooltipWrapper>
+
+          <IconTooltipWrapper tooltip="Clear All Data">
+            <button
+              type="button"
+              onClick={() => setShowClearWarning(true)}
+              aria-label="Clear All"
+              className="inline-flex items-center justify-center p-2 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300 border border-rose-200 dark:border-rose-800 transition"
+            >
+              <Eraser className="w-4 h-4" />
+            </button>
+          </IconTooltipWrapper>
+
+          <div
+            className="inline-flex items-center rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-100/80 dark:bg-slate-800 p-0.5 text-[11px]"
+            title="Choose whether new rows/columns are inserted after your active selection or at the end"
           >
-            {copiedGrid ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
-            {copiedGrid ? "Copied!" : "Copy Grid"}
-          </button>
-          <button
-            type="button"
-            onClick={handleAddQuestion}
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#293381] hover:bg-[#1F2664] text-white text-xs font-semibold transition shadow-xs"
-          >
-            <Plus className="w-3.5 h-3.5" /> Add Question
-          </button>
-          <button
-            type="button"
-            onClick={handleAddOptionColumn}
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#EBF7FF] hover:bg-[#D6EEFF] text-[#293381] dark:bg-[#36B4FF]/15 dark:text-[#36B4FF] border border-[#36B4FF]/30 text-xs font-semibold transition"
-          >
-            <Columns className="w-3.5 h-3.5" /> Add Option Column
-          </button>
-          <button
-            type="button"
-            onClick={handleAddPageBreak}
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300 border border-amber-200 dark:border-amber-800 text-xs font-semibold transition"
-          >
-            <Split className="w-3.5 h-3.5" /> Add Page Break
-          </button>
-          <button
-            type="button"
-            onClick={() => setShowClearWarning(true)}
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300 border border-rose-200 dark:border-rose-800 text-xs font-semibold transition"
-            title="Clear all questions, options, and scores"
-          >
-            <Eraser className="w-3.5 h-3.5" /> Clear All
-          </button>
+            <button
+              type="button"
+              onClick={() => setInsertMode("after")}
+              className={`px-2 py-1 rounded-md font-semibold transition ${
+                insertMode === "after"
+                  ? "bg-white dark:bg-slate-900 text-[#293381] dark:text-[#36B4FF] shadow-xs"
+                  : "text-slate-500 dark:text-slate-400"
+              }`}
+            >
+              After Active{activeRowIdx !== null ? ` (#${activeRowIdx + 1})` : ""}
+            </button>
+            <button
+              type="button"
+              onClick={() => setInsertMode("end")}
+              className={`px-2 py-1 rounded-md font-semibold transition ${
+                insertMode === "end"
+                  ? "bg-white dark:bg-slate-900 text-[#293381] dark:text-[#36B4FF] shadow-xs"
+                  : "text-slate-500 dark:text-slate-400"
+              }`}
+            >
+              At End
+            </button>
+          </div>
+
+          <IconTooltipWrapper tooltip="Add Question">
+            <button
+              type="button"
+              onClick={handleAddQuestion}
+              aria-label="Add Question"
+              className="inline-flex items-center justify-center p-2 rounded-lg bg-[#293381] hover:bg-[#1F2664] text-white transition shadow-xs"
+            >
+              <Plus className="w-4 h-4" />
+            </button>
+          </IconTooltipWrapper>
+
+          <IconTooltipWrapper tooltip="Add Page Break">
+            <button
+              type="button"
+              onClick={handleAddPageBreak}
+              aria-label="Add Page Break"
+              className="inline-flex items-center justify-center p-2 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300 border border-amber-200 dark:border-amber-800 transition"
+            >
+              <Split className="w-4 h-4" />
+            </button>
+          </IconTooltipWrapper>
         </div>
       </div>
 
@@ -477,8 +606,12 @@ export default function FormQuestionsSpreadsheet({
           (q) =>
             q.type !== "PAGE_BREAK" &&
             q.type !== "TEXT" &&
+            q.type !== "EMAIL" &&
             q.type !== "NUMBER" &&
             q.type !== "DATE" &&
+            q.type !== "HEADING" &&
+            q.type !== "TEXT_BLOCK" &&
+            q.type !== "BREAK" &&
             (q.options || []).some((o) => !o.label.trim() && Number(o.score || 0) !== 0)
         ) && (
           <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-300 dark:border-rose-800 flex items-center gap-2 text-xs text-rose-700 dark:text-rose-200 font-semibold">
@@ -510,10 +643,85 @@ export default function FormQuestionsSpreadsheet({
                   <ColumnTooltip text="Choose Single Choice, Multiple Choice, Text, Number (numbers only), or Date (date picker)." />
                 </span>
               </th>
-              <th className="py-2 px-2.5 border-r border-slate-300 dark:border-slate-700 text-center font-bold text-slate-700 dark:text-slate-200 w-24">
+              <th className="py-2 px-2.5 border-r border-slate-300 dark:border-slate-700 text-center font-bold text-slate-700 dark:text-slate-200 w-28">
+                {(() => {
+                  const eligible = questions.filter(
+                    (q) =>
+                      q.type !== "PAGE_BREAK" &&
+                      q.type !== "HEADING" &&
+                      q.type !== "TEXT_BLOCK" &&
+                      q.type !== "BREAK"
+                  );
+                  const allChecked =
+                    eligible.length > 0 && eligible.every((q) => Boolean(q.required));
+                  return (
+                    <span className="inline-flex items-center gap-1.5">
+                      <input
+                        type="checkbox"
+                        checked={allChecked}
+                        disabled={eligible.length === 0}
+                        onChange={(e) => {
+                          const checked = e.target.checked;
+                          onChange(
+                            questions.map((q) =>
+                              q.type !== "PAGE_BREAK" &&
+                              q.type !== "HEADING" &&
+                              q.type !== "TEXT_BLOCK" &&
+                              q.type !== "BREAK"
+                                ? { ...q, required: checked }
+                                : q
+                            )
+                          );
+                        }}
+                        title={allChecked ? "Unmark all required" : "Mark all as required"}
+                        className="w-3.5 h-3.5 accent-[#293381] cursor-pointer"
+                      />
+                      <span>Required</span>
+                      <ColumnTooltip text="Mark this question as mandatory so respondents must answer it before submitting. Use the header checkbox to toggle all." />
+                    </span>
+                  );
+                })()}
+              </th>
+              <th className="py-2 px-2.5 border-r border-slate-300 dark:border-slate-700 text-center font-bold text-slate-700 dark:text-slate-200 w-28">
+                {(() => {
+                  const eligible = questions.filter(
+                    (q) => q.type === "SINGLE_CHOICE" || q.type === "MULTIPLE_CHOICE"
+                  );
+                  const allChecked =
+                    eligible.length > 0 && eligible.every((q) => Boolean(q.dropdown));
+                  return (
+                    <span className="inline-flex items-center gap-1.5">
+                      <input
+                        type="checkbox"
+                        checked={allChecked}
+                        disabled={eligible.length === 0}
+                        onChange={(e) => {
+                          const checked = e.target.checked;
+                          onChange(
+                            questions.map((q) =>
+                              q.type === "SINGLE_CHOICE" || q.type === "MULTIPLE_CHOICE"
+                                ? { ...q, dropdown: checked }
+                                : q
+                            )
+                          );
+                        }}
+                        title={
+                          allChecked
+                            ? "Uncheck all dropdowns"
+                            : "Check all choice questions as dropdown"
+                        }
+                        className="w-3.5 h-3.5 accent-[#293381] cursor-pointer"
+                      />
+                      <span>Dropdown</span>
+                      <ColumnTooltip text="Show Single Choice or Multiple Choice options inside a compact searchable dropdown. Use the header checkbox to toggle all." />
+                    </span>
+                  );
+                })()}
+              </th>
+              <th className="py-2 px-2.5 border-r border-slate-300 dark:border-slate-700 text-center font-bold text-slate-700 dark:text-slate-200 w-32">
                 <span className="inline-flex items-center">
-                  Required
-                  <ColumnTooltip text="Mark this question as mandatory so respondents must answer it before submitting." />
+                  Logic / Repeat
+                  <ColumnTooltip text="Show/hide this row based on earlier answers (AND/OR), or repeat it dynamically based on a count question (e.g. Number of Nominees)." />
                 </span>
               </th>
               {optionHeaders.map((header, idx) => (
@@ -525,6 +733,7 @@ export default function FormQuestionsSpreadsheet({
                     <input
                       type="text"
                       value={header}
+                      onFocus={() => setActiveOptionColIdx(idx)}
                       onChange={(e) => {
                         const val = e.target.value;
                         setOptionHeaders((prev) => prev.map((h, i) => (i === idx ? val : h)));
@@ -577,6 +786,8 @@ export default function FormQuestionsSpreadsheet({
                   <tr
                     key={q.id}
                     draggable
+                    onFocusCapture={() => setActiveRowIdx(rIdx)}
+                    onClick={() => setActiveRowIdx(rIdx)}
                     onDragStart={() => setDraggedRowIdx(rIdx)}
                     onDragOver={(e) => {
                       e.preventDefault();
@@ -588,7 +799,11 @@ export default function FormQuestionsSpreadsheet({
                       setDragOverRowIdx(null);
                     }}
                     className={`bg-amber-50/70 dark:bg-amber-950/20 transition ${
-                      isDragOver ? "ring-2 ring-inset ring-[#36B4FF]" : ""
+                      isDragOver
+                        ? "ring-2 ring-inset ring-[#36B4FF]"
+                        : activeRowIdx === rIdx
+                        ? "ring-1 ring-inset ring-[#36B4FF]/60"
+                        : ""
                     }`}
                   >
                     <td
@@ -601,7 +816,7 @@ export default function FormQuestionsSpreadsheet({
                       </span>
                     </td>
                     <td
-                      colSpan={3 + optionHeaders.length + (scoringEnabled ? optionHeaders.length : 0)}
+                      colSpan={5 + optionHeaders.length + (scoringEnabled ? optionHeaders.length : 0)}
                       className="py-2 px-3 border-r border-slate-200 dark:border-slate-800 font-bold text-amber-800 dark:text-amber-300"
                     >
                       <span className="inline-flex items-center gap-1.5">
@@ -627,6 +842,8 @@ export default function FormQuestionsSpreadsheet({
                 <tr
                   key={q.id}
                   draggable
+                  onFocusCapture={() => setActiveRowIdx(rIdx)}
+                  onClick={() => setActiveRowIdx(rIdx)}
                   onDragStart={() => setDraggedRowIdx(rIdx)}
                   onDragOver={(e) => {
                     e.preventDefault();
@@ -638,7 +855,11 @@ export default function FormQuestionsSpreadsheet({
                     setDragOverRowIdx(null);
                   }}
                   className={`hover:bg-slate-50/60 dark:hover:bg-slate-800/30 transition ${
-                    isDragOver ? "ring-2 ring-inset ring-[#36B4FF]" : ""
+                    isDragOver
+                      ? "ring-2 ring-inset ring-[#36B4FF]"
+                      : activeRowIdx === rIdx
+                      ? "bg-[#EBF7FF]/25 dark:bg-[#36B4FF]/5 ring-1 ring-inset ring-[#36B4FF]/50"
+                      : ""
                   }`}
                 >
                   <td
@@ -653,15 +874,33 @@ export default function FormQuestionsSpreadsheet({
 
                   {/* Column 1: Questions */}
                   <td className="p-1 border-r border-slate-200 dark:border-slate-800">
-                    <input
-                      type="text"
-                      required
-                      value={q.text}
-                      onPaste={(e) => handleCellPaste(e, rIdx, 0)}
-                      onChange={(e) => updateQuestion(q.id, { text: e.target.value })}
-                      placeholder="Type question here..."
-                      className="w-full min-w-[270px] px-2.5 py-1.5 bg-transparent focus:bg-white dark:focus:bg-slate-950 rounded text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-[#36B4FF]"
-                    />
+                    {q.type === "TEXT_BLOCK" ? (
+                      <textarea
+                        rows={2}
+                        required
+                        value={q.text}
+                        onChange={(e) => updateQuestion(q.id, { text: e.target.value })}
+                        placeholder="Enter informational text block..."
+                        className="w-full min-w-[270px] px-2.5 py-1.5 bg-transparent focus:bg-white dark:focus:bg-slate-950 rounded text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-[#36B4FF] resize-y"
+                      />
+                    ) : (
+                      <input
+                        type="text"
+                        required={q.type !== "BREAK"}
+                        disabled={q.type === "BREAK"}
+                        value={q.type === "BREAK" ? "" : q.text}
+                        onPaste={(e) => handleCellPaste(e, rIdx, 0)}
+                        onChange={(e) => updateQuestion(q.id, { text: e.target.value })}
+                        placeholder={
+                          q.type === "BREAK"
+                            ? "Separator line (disabled)"
+                            : q.type === "HEADING"
+                            ? "Type heading title..."
+                            : "Type question here..."
+                        }
+                        className="w-full min-w-[270px] px-2.5 py-1.5 bg-transparent focus:bg-white dark:focus:bg-slate-950 rounded text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-[#36B4FF] disabled:bg-slate-100 dark:disabled:bg-slate-800/60 disabled:text-slate-400 disabled:cursor-not-allowed"
+                      />
+                    )}
                   </td>
 
                   {/* Question Type */}
@@ -669,52 +908,147 @@ export default function FormQuestionsSpreadsheet({
                     <select
                       value={q.type}
                       onPaste={(e) => handleCellPaste(e, rIdx, 1)}
-                      onChange={(e) =>
-                        updateQuestion(q.id, { type: e.target.value as QuestionType })
-                      }
+                      onChange={(e) => {
+                        const nextType = e.target.value as QuestionType;
+                        updateQuestion(q.id, {
+                          type: nextType,
+                          ...(nextType === "BREAK" ? { text: "", required: false, dropdown: false } : {}),
+                          ...(nextType === "HEADING" || nextType === "TEXT_BLOCK"
+                            ? { required: false, dropdown: false }
+                            : {}),
+                        });
+                      }}
                       className="w-full px-2 py-1.5 bg-transparent focus:bg-white dark:focus:bg-slate-950 rounded text-xs text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-1 focus:ring-[#36B4FF]"
                     >
                       <option value="SINGLE_CHOICE">Single Choice</option>
                       <option value="MULTIPLE_CHOICE">Multiple Choice</option>
                       <option value="TEXT">Text</option>
+                      <option value="EMAIL">Email</option>
                       <option value="NUMBER">Number</option>
                       <option value="DATE">Date</option>
+                      <option value="HEADING">Heading</option>
+                      <option value="TEXT_BLOCK">Text Block</option>
+                      <option value="BREAK">Break</option>
                     </select>
                   </td>
 
                   {/* Required Toggle */}
                   <td className="p-1 border-r border-slate-200 dark:border-slate-800 text-center">
-                    <input
-                      type="checkbox"
-                      checked={Boolean(q.required)}
-                      onChange={(e) =>
-                        updateQuestion(q.id, { required: e.target.checked })
-                      }
-                      title="Mark question as required"
-                      className="w-4 h-4 accent-[#293381] cursor-pointer align-middle"
-                    />
+                    {q.type === "HEADING" || q.type === "TEXT_BLOCK" || q.type === "BREAK" ? (
+                      <span className="text-[11px] text-slate-400 italic">--</span>
+                    ) : (
+                      <input
+                        type="checkbox"
+                        checked={Boolean(q.required)}
+                        onChange={(e) =>
+                          updateQuestion(q.id, { required: e.target.checked })
+                        }
+                        title="Mark question as required"
+                        className="w-4 h-4 accent-[#293381] cursor-pointer align-middle"
+                      />
+                    )}
+                  </td>
+
+                  {/* Dropdown Toggle (for Single & Multiple Choice) */}
+                  <td className="p-1 border-r border-slate-200 dark:border-slate-800 text-center">
+                    {q.type === "SINGLE_CHOICE" || q.type === "MULTIPLE_CHOICE" ? (
+                      <input
+                        type="checkbox"
+                        checked={Boolean(q.dropdown)}
+                        onChange={(e) =>
+                          updateQuestion(q.id, { dropdown: e.target.checked })
+                        }
+                        title="Render choices inside a searchable dropdown"
+                        className="w-4 h-4 accent-[#293381] cursor-pointer align-middle"
+                      />
+                    ) : (
+                      <span className="text-[11px] text-slate-400 italic">--</span>
+                    )}
+                  </td>
+
+                  {/* Conditional Logic & Repeat Group */}
+                  <td className="p-1 border-r border-slate-200 dark:border-slate-800 text-center">
+                    {q.type === "BREAK" ? (
+                      <span className="text-[11px] text-slate-400 italic">--</span>
+                    ) : (() => {
+                      const rulesCount = q.visibility?.rules?.length || 0;
+                      const hasRepeat = Boolean(q.repeatByQuestionId);
+                      const hasRange =
+                        q.type === "NUMBER" &&
+                        (q.minValue !== undefined || q.maxValue !== undefined);
+                      const isConfigured = rulesCount > 0 || hasRepeat || hasRange;
+                      return (
+                        <button
+                          type="button"
+                          onClick={() => setEditingLogicRowId(q.id)}
+                          className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-semibold transition ${
+                            isConfigured
+                              ? "bg-[#EBF7FF] text-[#293381] dark:bg-[#36B4FF]/20 dark:text-[#36B4FF] border border-[#36B4FF]/40"
+                              : "text-slate-500 hover:text-[#293381] hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800"
+                          }`}
+                        >
+                          {hasRepeat ? (
+                            <Repeat className="w-3 h-3 shrink-0" />
+                          ) : (
+                            <GitBranch className="w-3 h-3 shrink-0" />
+                          )}
+                          <span>
+                            {isConfigured
+                              ? [
+                                  rulesCount > 0 ? `${rulesCount} rule${rulesCount > 1 ? "s" : ""}` : "",
+                                  hasRepeat ? "Repeat" : "",
+                                  hasRange ? "Min/Max" : "",
+                                ]
+                                  .filter(Boolean)
+                                  .join(" • ")
+                              : "+ Logic"}
+                          </span>
+                        </button>
+                      );
+                    })()}
                   </td>
 
                   {/* Option Columns */}
                   {optionHeaders.map((_, oIdx) => {
                     const opt = q.options?.[oIdx] || { id: "", label: "", score: 0 };
-                    const isDirectInput =
-                      q.type === "TEXT" || q.type === "NUMBER" || q.type === "DATE";
-                    const directTypeLabel =
-                      q.type === "NUMBER" ? "Number" : q.type === "DATE" ? "Date" : "Text";
+                    const isNoOptionsType =
+                      q.type === "TEXT" ||
+                      q.type === "EMAIL" ||
+                      q.type === "NUMBER" ||
+                      q.type === "DATE" ||
+                      q.type === "HEADING" ||
+                      q.type === "TEXT_BLOCK" ||
+                      q.type === "BREAK";
+                    const typeLabel =
+                      q.type === "EMAIL"
+                        ? "Email"
+                        : q.type === "NUMBER"
+                        ? "Number"
+                        : q.type === "DATE"
+                        ? "Date"
+                        : q.type === "HEADING"
+                        ? "Heading"
+                        : q.type === "TEXT_BLOCK"
+                        ? "Text Block"
+                        : q.type === "BREAK"
+                        ? "Break"
+                        : "Text";
                     return (
                       <td
                         key={`opt-c-${q.id}-${oIdx}`}
-                        className="p-1 border-r border-slate-200 dark:border-slate-800"
+                        className={`p-1 border-r border-slate-200 dark:border-slate-800 ${
+                          q.type === "BREAK" ? "bg-slate-100/70 dark:bg-slate-800/40" : ""
+                        }`}
                       >
-                        {isDirectInput ? (
+                        {isNoOptionsType ? (
                           <span className="px-2 text-[11px] text-slate-400 italic">
-                            N/A ({directTypeLabel})
+                            N/A ({typeLabel})
                           </span>
                         ) : (
                           <input
                             type="text"
                             value={opt.label}
+                            onFocus={() => setActiveOptionColIdx(oIdx)}
                             onPaste={(e) => handleCellPaste(e, rIdx, 2 + oIdx)}
                             onChange={(e) =>
                               updateOption(q.id, oIdx, { label: e.target.value })
@@ -731,10 +1065,16 @@ export default function FormQuestionsSpreadsheet({
                   {scoringEnabled &&
                     optionHeaders.map((_, oIdx) => {
                       const opt = q.options?.[oIdx] || { id: "", label: "", score: 0 };
-                      const isDirectInput =
-                        q.type === "TEXT" || q.type === "NUMBER" || q.type === "DATE";
+                      const isNoOptionsType =
+                        q.type === "TEXT" ||
+                        q.type === "EMAIL" ||
+                        q.type === "NUMBER" ||
+                        q.type === "DATE" ||
+                        q.type === "HEADING" ||
+                        q.type === "TEXT_BLOCK" ||
+                        q.type === "BREAK";
                       const hasBlankOptionScoreError =
-                        !isDirectInput && !opt.label.trim() && Number(opt.score || 0) !== 0;
+                        !isNoOptionsType && !opt.label.trim() && Number(opt.score || 0) !== 0;
                       return (
                         <td
                           key={`score-c-${q.id}-${oIdx}`}
@@ -744,7 +1084,7 @@ export default function FormQuestionsSpreadsheet({
                               : "bg-[#EBF7FF]/25 dark:bg-[#36B4FF]/5"
                           }`}
                         >
-                          {isDirectInput ? (
+                          {isNoOptionsType ? (
                             <span className="px-2 text-[11px] text-slate-400 italic">--</span>
                           ) : (
                             <input
@@ -793,6 +1133,326 @@ export default function FormQuestionsSpreadsheet({
       <p className="text-[11px] text-slate-400">
         Tip: Copy rows/columns from Excel or Google Sheets and paste (`Ctrl+V` / `Cmd+V`) directly into any cell. Rows and option columns expand automatically.
       </p>
+
+      {/* Conditional Logic & Repeat Configuration Modal */}
+      {editingLogicRowId &&
+        typeof document !== "undefined" &&
+        (() => {
+          const rowIdx = questions.findIndex((item) => item.id === editingLogicRowId);
+          const targetRow = rowIdx >= 0 ? questions[rowIdx] : null;
+          if (!targetRow) return null;
+
+          const priorQuestions = questions
+            .slice(0, rowIdx)
+            .filter(
+              (item) =>
+                item.type !== "PAGE_BREAK" &&
+                item.type !== "HEADING" &&
+                item.type !== "TEXT_BLOCK" &&
+                item.type !== "BREAK" &&
+                item.text.trim().length > 0
+            );
+
+          const repeatControllers = priorQuestions.filter(
+            (item) => item.type === "NUMBER" || item.type === "SINGLE_CHOICE"
+          );
+
+          const vis: VisibilityLogic = targetRow.visibility || {
+            match: "ALL",
+            rules: [],
+          };
+
+          const setVis = (nextVis: VisibilityLogic) => {
+            updateQuestion(targetRow.id, {
+              visibility: nextVis.rules.length > 0 ? nextVis : undefined,
+            });
+          };
+
+          const addRule = () => {
+            const firstQ = priorQuestions[0];
+            if (!firstQ) return;
+            const firstOpt = (firstQ.options || []).find((o) => o.label.trim());
+            const newRule: VisibilityRule = {
+              questionId: firstQ.id,
+              operator: "EQUALS",
+              value: firstOpt ? firstOpt.label : "",
+            };
+            setVis({ ...vis, rules: [...vis.rules, newRule] });
+          };
+
+          return createPortal(
+            <div className="fixed inset-0 z-[99999] flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
+              <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl w-full max-w-xl shadow-2xl p-5 space-y-4">
+                <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3">
+                  <div className="min-w-0">
+                    <h3 className="text-sm font-bold text-[#293381] dark:text-white flex items-center gap-2">
+                      <GitBranch className="w-4 h-4 text-[#36B4FF]" />
+                      Logic &amp; Repeat — {targetRow.text || `Row ${rowIdx + 1}`}
+                    </h3>
+                    <p className="text-[11px] text-slate-500 mt-0.5">
+                      Control when this field appears or repeat it based on a count field.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setEditingLogicRowId(null)}
+                    className="p-1 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                {/* Section 1: Conditional Visibility */}
+                <div className="space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-slate-800 dark:text-slate-200">
+                      Show this field when:
+                    </span>
+                    {vis.rules.length > 1 && (
+                      <select
+                        value={vis.match}
+                        onChange={(e) =>
+                          setVis({
+                            ...vis,
+                            match: e.target.value as "ALL" | "ANY",
+                          })
+                        }
+                        className="px-2 py-1 rounded-md border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-[11px] font-semibold"
+                      >
+                        <option value="ALL">Match ALL conditions (AND)</option>
+                        <option value="ANY">Match ANY condition (OR)</option>
+                      </select>
+                    )}
+                  </div>
+
+                  {priorQuestions.length === 0 ? (
+                    <p className="text-[11px] text-slate-400 italic">
+                      Add at least one named question above this row to configure conditions.
+                    </p>
+                  ) : (
+                    <div className="space-y-2">
+                      {vis.rules.map((rule, rRuleIdx) => {
+                        const condQ = priorQuestions.find((p) => p.id === rule.questionId);
+                        const choiceOpts =
+                          condQ &&
+                          (condQ.type === "SINGLE_CHOICE" ||
+                            condQ.type === "MULTIPLE_CHOICE")
+                            ? (condQ.options || []).filter((o) => o.label.trim())
+                            : [];
+
+                        return (
+                          <div
+                            key={rRuleIdx}
+                            className="grid grid-cols-12 gap-2 items-center bg-slate-50 dark:bg-slate-800/60 p-2 rounded-xl border border-slate-200 dark:border-slate-700"
+                          >
+                            <select
+                              value={rule.questionId}
+                              onChange={(e) => {
+                                const nextQ = priorQuestions.find(
+                                  (p) => p.id === e.target.value
+                                );
+                                const nextOpt = (nextQ?.options || []).find((o) =>
+                                  o.label.trim()
+                                );
+                                const nextRules = vis.rules.map((r, i) =>
+                                  i === rRuleIdx
+                                    ? {
+                                        ...r,
+                                        questionId: e.target.value,
+                                        value: nextOpt ? nextOpt.label : "",
+                                      }
+                                    : r
+                                );
+                                setVis({ ...vis, rules: nextRules });
+                              }}
+                              className="col-span-5 px-2 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                            >
+                              {priorQuestions.map((pq) => (
+                                <option key={pq.id} value={pq.id}>
+                                  {pq.text}
+                                </option>
+                              ))}
+                            </select>
+
+                            <select
+                              value={rule.operator}
+                              onChange={(e) => {
+                                const nextRules = vis.rules.map((r, i) =>
+                                  i === rRuleIdx
+                                    ? {
+                                        ...r,
+                                        operator: e.target.value as VisibilityOperator,
+                                      }
+                                    : r
+                                );
+                                setVis({ ...vis, rules: nextRules });
+                              }}
+                              className="col-span-3 px-2 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                            >
+                              <option value="EQUALS">Equals</option>
+                              <option value="NOT_EQUALS">Not Equals</option>
+                              <option value="NOT_EMPTY">Is Answered</option>
+                              <option value="GTE">&gt;=</option>
+                              <option value="LTE">&lt;=</option>
+                            </select>
+
+                            {rule.operator === "NOT_EMPTY" ? (
+                              <span className="col-span-3 text-[11px] text-slate-400 italic px-2">
+                                Any value
+                              </span>
+                            ) : choiceOpts.length > 0 &&
+                              (rule.operator === "EQUALS" ||
+                                rule.operator === "NOT_EQUALS") ? (
+                              <select
+                                value={rule.value}
+                                onChange={(e) => {
+                                  const nextRules = vis.rules.map((r, i) =>
+                                    i === rRuleIdx ? { ...r, value: e.target.value } : r
+                                  );
+                                  setVis({ ...vis, rules: nextRules });
+                                }}
+                                className="col-span-3 px-2 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                              >
+                                {choiceOpts.map((o) => (
+                                  <option key={o.id} value={o.label}>
+                                    {o.label}
+                                  </option>
+                                ))}
+                              </select>
+                            ) : (
+                              <input
+                                type="text"
+                                value={rule.value}
+                                onChange={(e) => {
+                                  const nextRules = vis.rules.map((r, i) =>
+                                    i === rRuleIdx ? { ...r, value: e.target.value } : r
+                                  );
+                                  setVis({ ...vis, rules: nextRules });
+                                }}
+                                placeholder="Value..."
+                                className="col-span-3 px-2 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                              />
+                            )}
+
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setVis({
+                                  ...vis,
+                                  rules: vis.rules.filter((_, i) => i !== rRuleIdx),
+                                })
+                              }
+                              className="col-span-1 p-1 text-slate-400 hover:text-rose-600 justify-self-center"
+                              title="Remove rule"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        );
+                      })}
+
+                      <button
+                        type="button"
+                        onClick={addRule}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-dashed border-[#36B4FF] text-[#293381] dark:text-[#36B4FF] text-xs font-semibold hover:bg-[#EBF7FF]/50 transition"
+                      >
+                        <Plus className="w-3.5 h-3.5" /> Add Condition
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                {/* Section 2: Number Range (Min & Max) */}
+                {targetRow.type === "NUMBER" && (
+                  <div className="pt-3 border-t border-slate-200 dark:border-slate-800 space-y-2">
+                    <span className="block text-xs font-bold text-slate-800 dark:text-slate-200">
+                      Number Range (Optional)
+                    </span>
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-[11px] font-semibold text-slate-500 mb-1">
+                          Minimum
+                        </label>
+                        <input
+                          type="number"
+                          value={targetRow.minValue ?? ""}
+                          onChange={(e) => {
+                            const raw = e.target.value;
+                            updateQuestion(targetRow.id, {
+                              minValue: raw === "" ? undefined : Number(raw),
+                            });
+                          }}
+                          placeholder="e.g. 0 or 11111111"
+                          className="w-full px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-semibold text-slate-500 mb-1">
+                          Maximum
+                        </label>
+                        <input
+                          type="number"
+                          value={targetRow.maxValue ?? ""}
+                          onChange={(e) => {
+                            const raw = e.target.value;
+                            updateQuestion(targetRow.id, {
+                              maxValue: raw === "" ? undefined : Number(raw),
+                            });
+                          }}
+                          placeholder="e.g. 100 or 99999999999"
+                          className="w-full px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs"
+                        />
+                      </div>
+                    </div>
+                    <p className="text-[11px] text-slate-500">
+                      Use 0–100 for percentages, or 11111111–99999999999 for numeric ranges.
+                    </p>
+                  </div>
+                )}
+
+                {/* Section 3: Count-Driven Repeatable Group */}
+                {targetRow.type !== "HEADING" && targetRow.type !== "TEXT_BLOCK" && (
+                  <div className="pt-3 border-t border-slate-200 dark:border-slate-800 space-y-1.5">
+                    <label className="block text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
+                      <Repeat className="w-3.5 h-3.5 text-[#36B4FF]" />
+                      Repeat this field based on count from:
+                    </label>
+                    <select
+                      value={targetRow.repeatByQuestionId || ""}
+                      onChange={(e) =>
+                        updateQuestion(targetRow.id, {
+                          repeatByQuestionId: e.target.value || undefined,
+                        })
+                      }
+                      className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs"
+                    >
+                      <option value="">Do not repeat (Single field)</option>
+                      {repeatControllers.map((rc) => (
+                        <option key={rc.id} value={rc.id}>
+                          {rc.text}
+                        </option>
+                      ))}
+                    </select>
+                    <p className="text-[11px] text-slate-500">
+                      Example: Link Nominee Name, DOB, and Relationship to &ldquo;Select Number of Nominees&rdquo; to render Nominee 1, 2, 3... cards automatically.
+                    </p>
+                  </div>
+                )}
+
+                <div className="flex justify-end pt-2 border-t border-slate-200 dark:border-slate-800">
+                  <button
+                    type="button"
+                    onClick={() => setEditingLogicRowId(null)}
+                    className="px-4 py-1.5 rounded-lg bg-[#293381] text-white text-xs font-semibold"
+                  >
+                    Done
+                  </button>
+                </div>
+              </div>
+            </div>,
+            document.body
+          );
+        })()}
     </div>
   );
 }

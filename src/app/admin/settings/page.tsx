@@ -602,11 +602,10 @@ export default function AdminSettingsPage() {
                     key={t.id}
                     type="button"
                     onClick={() => setDrawerTab(t.id as DrawerTab)}
-                    className={`py-3 text-xs font-semibold border-b-2 transition flex items-center gap-1.5 whitespace-nowrap ${
-                      active
-                        ? "border-[#293381] text-[#293381] dark:border-[#36B4FF] dark:text-[#36B4FF]"
-                        : "border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-300"
-                    }`}
+                    className={`py-3 text-xs font-semibold border-b-2 transition flex items-center gap-1.5 whitespace-nowrap ${active
+                      ? "border-[#293381] text-[#293381] dark:border-[#36B4FF] dark:text-[#36B4FF]"
+                      : "border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-300"
+                      }`}
                   >
                     <Icon className="w-3.5 h-3.5" />
                     {t.label}

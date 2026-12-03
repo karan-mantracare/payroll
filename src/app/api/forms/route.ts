@@ -56,6 +56,9 @@ export async function POST(req: NextRequest) {
       description: body.description || "",
       scoringEnabled: Boolean(body.scoringEnabled),
       passingScore: body.scoringEnabled ? Number(body.passingScore ?? 0) : null,
+      layoutColumns: body.layoutColumns,
+      pageLayouts: body.pageLayouts,
+      requireAuth: Boolean(body.requireAuth),
       questions: Array.isArray(body.questions) ? body.questions : [],
       connectedOrgIds: Array.isArray(body.connectedOrgIds) ? body.connectedOrgIds : undefined,
     });

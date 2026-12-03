@@ -19,11 +19,22 @@ import {
   ArrowLeft,
   MonitorPlay,
   AlertTriangle,
+  Link2,
+  UserPlus,
+  Check,
+  BookOpen,
 } from "lucide-react";
 import FormQuestionsSpreadsheet, {
   FormQuestion,
 } from "@/components/FormQuestionsSpreadsheet";
 import FormLivePreview from "@/components/FormLivePreview";
+import FormGuideBook from "@/components/FormGuideBook";
+import {
+  formatRepeatedAnswer,
+  getInvalidEmailLabels,
+  getInvalidNumberRangeLabels,
+  getMissingRequiredLabels,
+} from "@/lib/forms/logic";
 
 interface OrgForm {
   id: string;
@@ -33,6 +44,9 @@ interface OrgForm {
   description: string;
   scoringEnabled: boolean;
   passingScore: number | null;
+  layoutColumns?: 1 | 2 | 3;
+  pageLayouts?: Record<number, 1 | 2 | 3>;
+  requireAuth?: boolean;
   questions: FormQuestion[];
   connectedOrgIds: string[];
   status: "ACTIVE" | "INACTIVE";
@@ -71,7 +85,7 @@ export default function AdminFormsPage() {
 
   // Create / Edit Form Right Drawer (50-60% width)
   const [showFormModal, setShowFormModal] = useState(false);
-  const [drawerMode, setDrawerMode] = useState<"builder" | "preview">("builder");
+  const [drawerMode, setDrawerMode] = useState<"builder" | "preview" | "guide">("builder");
   const [editingFormId, setEditingFormId] = useState<string | null>(null);
   const [formTitle, setFormTitle] = useState("");
   const [formCategory, setFormCategory] = useState("CORPORATE");
@@ -80,6 +94,9 @@ export default function AdminFormsPage() {
   const [scoringEnabled, setScoringEnabled] = useState(false);
   const [passFailEnabled, setPassFailEnabled] = useState(false);
   const [passingScore, setPassingScore] = useState<number>(0);
+  const [layoutColumns, setLayoutColumns] = useState<1 | 2 | 3>(1);
+  const [pageLayouts, setPageLayouts] = useState<Record<number, 1 | 2 | 3>>({});
+  const [requireAuth, setRequireAuth] = useState(false);
   const [questions, setQuestions] = useState<FormQuestion[]>([]);
   const [savingForm, setSavingForm] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
@@ -106,6 +123,20 @@ export default function AdminFormsPage() {
   const [fillAnswers, setFillAnswers] = useState<Record<string, string | string[]>>({});
   const [submittingEntry, setSubmittingEntry] = useState(false);
   const [fillError, setFillError] = useState<string | null>(null);
+
+  // Send Form Modal (Copy Link / Send to User)
+  const [sendForm, setSendForm] = useState<OrgForm | null>(null);
+  const [sendMode, setSendMode] = useState<"link" | "user">("link");
+  const [copiedFormLink, setCopiedFormLink] = useState(false);
+  const [sendUserName, setSendUserName] = useState("");
+  const [sendUserEmail, setSendUserEmail] = useState("");
+  const [sendUserNumber, setSendUserNumber] = useState("");
+  const [sendingToUser, setSendingToUser] = useState(false);
+  const [sendUserError, setSendUserError] = useState<string | null>(null);
+  const [sendUserSuccess, setSendUserSuccess] = useState<{
+    message: string;
+    shareUrl: string;
+  } | null>(null);
 
   const loadData = useCallback(async () => {
     try {
@@ -154,8 +185,12 @@ export default function AdminFormsPage() {
         (q) =>
           q.type !== "PAGE_BREAK" &&
           q.type !== "TEXT" &&
+          q.type !== "EMAIL" &&
           q.type !== "NUMBER" &&
-          q.type !== "DATE"
+          q.type !== "DATE" &&
+          q.type !== "HEADING" &&
+          q.type !== "TEXT_BLOCK" &&
+          q.type !== "BREAK"
       )
       .reduce(
         (sum, q) =>
@@ -167,8 +202,14 @@ export default function AdminFormsPage() {
 
   const validQuestionsCount = useMemo(
     () =>
-      questions.filter((q) => q.type !== "PAGE_BREAK" && q.text.trim().length > 0)
-        .length,
+      questions.filter(
+        (q) =>
+          q.type !== "PAGE_BREAK" &&
+          q.type !== "HEADING" &&
+          q.type !== "TEXT_BLOCK" &&
+          q.type !== "BREAK" &&
+          q.text.trim().length > 0
+      ).length,
     [questions]
   );
 
@@ -178,8 +219,12 @@ export default function AdminFormsPage() {
       (q) =>
         q.type !== "PAGE_BREAK" &&
         q.type !== "TEXT" &&
+        q.type !== "EMAIL" &&
         q.type !== "NUMBER" &&
         q.type !== "DATE" &&
+        q.type !== "HEADING" &&
+        q.type !== "TEXT_BLOCK" &&
+        q.type !== "BREAK" &&
         (q.options || []).some(
           (o) => !o.label.trim() && Number(o.score || 0) !== 0
         )
@@ -212,6 +257,9 @@ export default function AdminFormsPage() {
     setScoringEnabled(false);
     setPassFailEnabled(false);
     setPassingScore(0);
+    setLayoutColumns(1);
+    setPageLayouts({});
+    setRequireAuth(false);
     setQuestions([
       {
         id: makeId("q"),
@@ -238,6 +286,9 @@ export default function AdminFormsPage() {
     setScoringEnabled(f.scoringEnabled);
     setPassFailEnabled(f.scoringEnabled && f.passingScore !== null && f.passingScore !== undefined);
     setPassingScore(f.passingScore ?? 0);
+    setLayoutColumns(f.layoutColumns || 1);
+    setPageLayouts(f.pageLayouts || {});
+    setRequireAuth(Boolean(f.requireAuth));
     setQuestions(
       JSON.parse(JSON.stringify(f.questions || [])).map((q: FormQuestion, idx: number) => ({
         ...q,
@@ -260,8 +311,12 @@ export default function AdminFormsPage() {
           if (
             q.type === "PAGE_BREAK" ||
             q.type === "TEXT" ||
+            q.type === "EMAIL" ||
             q.type === "NUMBER" ||
-            q.type === "DATE"
+            q.type === "DATE" ||
+            q.type === "HEADING" ||
+            q.type === "TEXT_BLOCK" ||
+            q.type === "BREAK"
           ) {
             continue;
           }
@@ -284,6 +339,9 @@ export default function AdminFormsPage() {
         description: formDescription.trim(),
         scoringEnabled,
         passingScore: scoringEnabled && passFailEnabled ? clampedPass : null,
+        layoutColumns,
+        pageLayouts,
+        requireAuth,
         questions,
       };
 
@@ -377,18 +435,39 @@ export default function AdminFormsPage() {
     if (!fillForm) return;
     setFillError(null);
 
-    const missingRequired = fillForm.questions.filter((q) => {
-      if (q.type === "PAGE_BREAK" || !q.required) return false;
-      const ans = fillAnswers[q.id];
-      if (Array.isArray(ans)) return ans.length === 0;
-      return String(ans ?? "").trim().length === 0;
-    });
+    const missingRequired = getMissingRequiredLabels(
+      fillForm.questions,
+      fillForm.questions,
+      fillAnswers
+    );
 
     if (missingRequired.length > 0) {
       setFillError(
-        `Please answer all required questions: ${missingRequired
-          .map((q) => q.text || "Untitled Question")
-          .join(", ")}`
+        `Please answer all required questions: ${missingRequired.join(", ")}`
+      );
+      return;
+    }
+
+    const invalidEmails = getInvalidEmailLabels(
+      fillForm.questions,
+      fillForm.questions,
+      fillAnswers
+    );
+    if (invalidEmails.length > 0) {
+      setFillError(
+        `Please enter a valid email address (must contain "@" and ".") for: ${invalidEmails.join(", ")}`
+      );
+      return;
+    }
+
+    const invalidNumbers = getInvalidNumberRangeLabels(
+      fillForm.questions,
+      fillForm.questions,
+      fillAnswers
+    );
+    if (invalidNumbers.length > 0) {
+      setFillError(
+        `Please enter a number within the allowed range for: ${invalidNumbers.join(", ")}`
       );
       return;
     }
@@ -434,7 +513,14 @@ export default function AdminFormsPage() {
     let isCorrect = false;
     let correctAnswerText = "";
 
-    if (q.type === "TEXT" || q.type === "NUMBER" || q.type === "DATE") {
+    if (q.repeatByQuestionId) {
+      userAnswerText = formatRepeatedAnswer(q, entry.answers) || "Not answered";
+    } else if (
+      q.type === "TEXT" ||
+      q.type === "EMAIL" ||
+      q.type === "NUMBER" ||
+      q.type === "DATE"
+    ) {
       userAnswerText = String(rawAns || "Not answered");
     } else if (q.type === "SINGLE_CHOICE") {
       const selectedOpt = q.options.find((o) => o.id === rawAns);
@@ -489,6 +575,18 @@ export default function AdminFormsPage() {
               </option>
             ))}
           </select>
+
+          <button
+            type="button"
+            onClick={() => {
+              setDrawerMode("guide");
+              setShowFormModal(true);
+            }}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-sky-50 hover:bg-sky-100 text-[#293381] dark:bg-slate-800 dark:text-[#36B4FF] border border-sky-200 dark:border-slate-700 font-semibold text-xs transition"
+          >
+            <BookOpen className="w-4 h-4" />
+            Guide Book
+          </button>
 
           <button
             type="button"
@@ -597,13 +695,12 @@ export default function AdminFormsPage() {
                       </td>
                       <td className="py-3 px-4">
                         <span
-                          className={`inline-flex px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${
-                            entry.result === "PASS"
+                          className={`inline-flex px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${entry.result === "PASS"
                               ? "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800"
                               : entry.result === "FAIL"
-                              ? "bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800"
-                              : "bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-950/40 dark:text-sky-300 dark:border-sky-800"
-                          }`}
+                                ? "bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800"
+                                : "bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-950/40 dark:text-sky-300 dark:border-sky-800"
+                            }`}
                         >
                           {entry.result}
                         </span>
@@ -722,8 +819,8 @@ export default function AdminFormsPage() {
                               setCopyMode("duplicate");
                               setCopyTargetOrgId(
                                 organizations.find((o) => o.id !== f.organizationId)?.id ||
-                                  organizations[0]?.id ||
-                                  ""
+                                organizations[0]?.id ||
+                                ""
                               );
                             }}
                             title="Duplicate or Copy to Org"
@@ -734,11 +831,16 @@ export default function AdminFormsPage() {
                           <button
                             type="button"
                             onClick={() => {
-                              setFillForm(f);
-                              setFillAnswers({});
-                              setFillError(null);
+                              setSendForm(f);
+                              setSendMode("link");
+                              setCopiedFormLink(false);
+                              setSendUserName("");
+                              setSendUserEmail("");
+                              setSendUserNumber("");
+                              setSendUserError(null);
+                              setSendUserSuccess(null);
                             }}
-                            title="Submit Entry"
+                            title="Send Form"
                             className="p-1.5 rounded-lg text-slate-500 hover:text-emerald-600 hover:bg-emerald-50 dark:text-slate-400 dark:hover:text-emerald-400 dark:hover:bg-slate-800 transition"
                           >
                             <Send className="w-4 h-4" />
@@ -772,11 +874,10 @@ export default function AdminFormsPage() {
                   <button
                     type="button"
                     onClick={() => setDrawerMode("builder")}
-                    className={`px-3 py-1 rounded-md font-semibold transition ${
-                      drawerMode === "builder"
+                    className={`px-3 py-1 rounded-md font-semibold transition ${drawerMode === "builder"
                         ? "bg-white dark:bg-slate-900 text-[#293381] dark:text-[#36B4FF] shadow-xs"
                         : "text-slate-600 dark:text-slate-400"
-                    }`}
+                      }`}
                   >
                     Builder
                   </button>
@@ -785,14 +886,25 @@ export default function AdminFormsPage() {
                     disabled={isFormInvalid}
                     title={isFormInvalid ? disabledReasons.join(" • ") : undefined}
                     onClick={() => setDrawerMode("preview")}
-                    className={`inline-flex items-center gap-1 px-3 py-1 rounded-md font-semibold transition disabled:opacity-40 disabled:cursor-not-allowed ${
-                      drawerMode === "preview"
+                    className={`inline-flex items-center gap-1 px-3 py-1 rounded-md font-semibold transition disabled:opacity-40 disabled:cursor-not-allowed ${drawerMode === "preview"
+                        ? "bg-white dark:bg-slate-900 text-[#293381] dark:text-[#36B4FF] shadow-xs"
+                        : "text-slate-600 dark:text-slate-400"
+                      }`}
+                  >
+                    <MonitorPlay className="w-3.5 h-3.5" />
+                    Preview
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDrawerMode("guide")}
+                    className={`inline-flex items-center gap-1 px-3 py-1 rounded-md font-semibold transition ${
+                      drawerMode === "guide"
                         ? "bg-white dark:bg-slate-900 text-[#293381] dark:text-[#36B4FF] shadow-xs"
                         : "text-slate-600 dark:text-slate-400"
                     }`}
                   >
-                    <MonitorPlay className="w-3.5 h-3.5" />
-                    Preview
+                    <BookOpen className="w-3.5 h-3.5" />
+                    Guide Book
                   </button>
                 </div>
               </div>
@@ -805,7 +917,23 @@ export default function AdminFormsPage() {
               </button>
             </div>
 
-            {drawerMode === "preview" ? (
+            {drawerMode === "guide" ? (
+              <div className="flex-1 overflow-auto p-6 space-y-4">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-semibold text-[#293381] dark:text-[#36B4FF]">
+                    Interactive Handbook &amp; Tooltip Reference
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setDrawerMode("builder")}
+                    className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-semibold"
+                  >
+                    Back to Builder
+                  </button>
+                </div>
+                <FormGuideBook />
+              </div>
+            ) : drawerMode === "preview" ? (
               <div className="flex-1 overflow-auto p-6 space-y-4">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">
@@ -823,6 +951,46 @@ export default function AdminFormsPage() {
                   title={formTitle}
                   description={formDescription}
                   questions={questions}
+                  columns={layoutColumns}
+                  pageLayouts={pageLayouts}
+                  onPageLayoutChange={async (pageIdx, cols) => {
+                    const nextLayouts = { ...pageLayouts, [pageIdx]: cols };
+                    setPageLayouts(nextLayouts);
+                    if (editingFormId) {
+                      setForms((prev) =>
+                        prev.map((item) =>
+                          item.id === editingFormId
+                            ? { ...item, pageLayouts: nextLayouts }
+                            : item
+                        )
+                      );
+                      await fetch(`/payroll/api/forms/${editingFormId}`, {
+                        method: "PATCH",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ pageLayouts: nextLayouts }),
+                      });
+                    }
+                  }}
+                  onQuestionWidthToggle={async (qId, nextSpan) => {
+                    const nextQuestions = questions.map((item) =>
+                      item.id === qId ? { ...item, colSpan: nextSpan } : item
+                    );
+                    setQuestions(nextQuestions);
+                    if (editingFormId) {
+                      setForms((prev) =>
+                        prev.map((item) =>
+                          item.id === editingFormId
+                            ? { ...item, questions: nextQuestions }
+                            : item
+                        )
+                      );
+                      await fetch(`/payroll/api/forms/${editingFormId}`, {
+                        method: "PATCH",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ questions: nextQuestions }),
+                      });
+                    }
+                  }}
                   readOnlyPreview
                 />
               </div>
@@ -961,6 +1129,30 @@ export default function AdminFormsPage() {
                       )}
                     </div>
                   )}
+                  <div className="pt-2 border-t border-slate-200 dark:border-slate-700 flex items-center gap-2">
+                    <input
+                      id="require-auth-toggle"
+                      type="checkbox"
+                      checked={requireAuth}
+                      onChange={(e) => setRequireAuth(e.target.checked)}
+                      className="rounded text-[#293381] focus:ring-[#36B4FF] cursor-pointer"
+                    />
+                    <label
+                      htmlFor="require-auth-toggle"
+                      className="text-xs font-bold text-slate-800 dark:text-slate-200 cursor-pointer"
+                    >
+                      Allow only system users to fill data
+                    </label>
+                    <div className="relative group inline-flex items-center">
+                      <HelpCircle className="w-4 h-4 text-[#36B4FF] cursor-help" />
+                      <div
+                        style={{ backgroundColor: "#0F172A", color: "#FFFFFF" }}
+                        className="hidden group-hover:block absolute left-6 top-0 z-50 w-72 p-2.5 rounded-lg text-[11px] shadow-xl leading-relaxed border border-slate-700 whitespace-normal"
+                      >
+                        When checked, only logged-in users can open and submit this form.
+                      </div>
+                    </div>
+                  </div>
                 </div>
 
                 {/* Handsontable-Style Questions & Options Spreadsheet */}
@@ -1024,11 +1216,10 @@ export default function AdminFormsPage() {
               <button
                 type="button"
                 onClick={() => setCopyMode("duplicate")}
-                className={`flex flex-col items-start gap-1 p-3 rounded-xl border text-left transition ${
-                  copyMode === "duplicate"
+                className={`flex flex-col items-start gap-1 p-3 rounded-xl border text-left transition ${copyMode === "duplicate"
                     ? "border-[#293381] bg-[#EBF7FF]/60 dark:border-[#36B4FF] dark:bg-slate-800/80"
                     : "border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600"
-                }`}
+                  }`}
               >
                 <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#293381] dark:text-white">
                   <Copy className="w-3.5 h-3.5 text-[#36B4FF]" />
@@ -1041,11 +1232,10 @@ export default function AdminFormsPage() {
               <button
                 type="button"
                 onClick={() => setCopyMode("org")}
-                className={`flex flex-col items-start gap-1 p-3 rounded-xl border text-left transition ${
-                  copyMode === "org"
+                className={`flex flex-col items-start gap-1 p-3 rounded-xl border text-left transition ${copyMode === "org"
                     ? "border-[#293381] bg-[#EBF7FF]/60 dark:border-[#36B4FF] dark:bg-slate-800/80"
                     : "border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600"
-                }`}
+                  }`}
               >
                 <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#293381] dark:text-white">
                   <Building2 className="w-3.5 h-3.5 text-[#36B4FF]" />
@@ -1124,13 +1314,12 @@ export default function AdminFormsPage() {
                     </div>
                   )}
                   <span
-                    className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
-                      selectedEntry.result === "PASS"
+                    className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${selectedEntry.result === "PASS"
                         ? "bg-emerald-100 text-emerald-800 border-emerald-300"
                         : selectedEntry.result === "FAIL"
-                        ? "bg-rose-100 text-rose-800 border-rose-300"
-                        : "bg-sky-100 text-sky-800 border-sky-300"
-                    }`}
+                          ? "bg-rose-100 text-rose-800 border-rose-300"
+                          : "bg-sky-100 text-sky-800 border-sky-300"
+                      }`}
                   >
                     {selectedEntry.result === "PASS" ? (
                       <CheckCircle2 className="w-3 h-3" />
@@ -1174,41 +1363,47 @@ export default function AdminFormsPage() {
             {/* Question-by-Question Breakdown */}
             <div className="flex-1 overflow-y-auto p-5 space-y-3">
               {activeEntriesForm.questions
-                .filter((q) => q.type !== "PAGE_BREAK")
+                .filter(
+                  (q) =>
+                    q.type !== "PAGE_BREAK" &&
+                    q.type !== "HEADING" &&
+                    q.type !== "TEXT_BLOCK" &&
+                    q.type !== "BREAK"
+                )
                 .map((q, idx) => {
-                const { userAnswerText, isCorrect, correctAnswerText } =
-                  evaluateQuestionDisplay(q, selectedEntry, activeEntriesForm);
-                const scoredChoice =
-                  activeEntriesForm.scoringEnabled &&
-                  q.type !== "TEXT" &&
-                  q.type !== "NUMBER" &&
-                  q.type !== "DATE";
+                  const { userAnswerText, isCorrect, correctAnswerText } =
+                    evaluateQuestionDisplay(q, selectedEntry, activeEntriesForm);
+                  const scoredChoice =
+                    activeEntriesForm.scoringEnabled &&
+                    q.type !== "TEXT" &&
+                    q.type !== "EMAIL" &&
+                    q.type !== "NUMBER" &&
+                    q.type !== "DATE";
 
-                return (
-                  <div
-                    key={q.id}
-                    className={`p-4 rounded-xl border transition ${
-                      !scoredChoice
-                        ? "bg-slate-50 border-slate-200 dark:bg-slate-800/40 dark:border-slate-800"
-                        : isCorrect
-                        ? "bg-emerald-50 border-emerald-200 dark:bg-emerald-950/30 dark:border-emerald-800"
-                        : "bg-rose-50 border-rose-200 dark:bg-rose-950/30 dark:border-rose-800"
-                    }`}
-                  >
-                    <div className="text-xs font-bold text-slate-900 dark:text-white mb-1">
-                      Q{idx + 1}. {q.text}
-                    </div>
-                    <div className="text-xs text-slate-700 dark:text-slate-300">
-                      <span className="font-semibold">Selected Answer:</span> {userAnswerText}
-                    </div>
-                    {scoredChoice && !isCorrect && correctAnswerText && (
-                      <div className="mt-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-400">
-                        Correct Answer: {correctAnswerText}
+                  return (
+                    <div
+                      key={q.id}
+                      className={`p-4 rounded-xl border transition ${!scoredChoice
+                          ? "bg-slate-50 border-slate-200 dark:bg-slate-800/40 dark:border-slate-800"
+                          : isCorrect
+                            ? "bg-emerald-50 border-emerald-200 dark:bg-emerald-950/30 dark:border-emerald-800"
+                            : "bg-rose-50 border-rose-200 dark:bg-rose-950/30 dark:border-rose-800"
+                        }`}
+                    >
+                      <div className="text-xs font-bold text-slate-900 dark:text-white mb-1">
+                        Q{idx + 1}. {q.text}
                       </div>
-                    )}
-                  </div>
-                );
-              })}
+                      <div className="text-xs text-slate-700 dark:text-slate-300">
+                        <span className="font-semibold">Selected Answer:</span> {userAnswerText}
+                      </div>
+                      {scoredChoice && !isCorrect && correctAnswerText && (
+                        <div className="mt-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-400">
+                          Correct Answer: {correctAnswerText}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
             </div>
           </div>
         </div>
@@ -1256,11 +1451,24 @@ export default function AdminFormsPage() {
                 title={fillForm.title}
                 description={fillForm.description}
                 questions={fillForm.questions}
+                columns={fillForm.layoutColumns || 1}
+                pageLayouts={fillForm.pageLayouts}
+                showLayoutSelector={false}
                 answers={fillAnswers}
                 onAnswerChange={(qId, val) => {
                   setFillError(null);
                   setFillAnswers((prev) => ({ ...prev, [qId]: val }));
                 }}
+                submitAction={
+                  <button
+                    type="submit"
+                    disabled={submittingEntry}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#293381] text-white text-xs font-semibold"
+                  >
+                    {submittingEntry && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                    Submit Entry
+                  </button>
+                }
               />
 
               {fillError && (
@@ -1269,7 +1477,7 @@ export default function AdminFormsPage() {
                 </div>
               )}
 
-              <div className="flex justify-end gap-2 pt-3 border-t border-slate-200 dark:border-slate-800">
+              <div className="flex justify-start gap-2 pt-2">
                 <button
                   type="button"
                   onClick={() => setFillForm(null)}
@@ -1277,16 +1485,243 @@ export default function AdminFormsPage() {
                 >
                   Cancel
                 </button>
-                <button
-                  type="submit"
-                  disabled={submittingEntry}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#293381] text-white text-xs font-semibold"
-                >
-                  {submittingEntry && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                  Submit Entry
-                </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Send Form Modal (Copy Link or Send to User) */}
+      {sendForm && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl w-full max-w-md shadow-2xl p-5 space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-bold text-[#293381] dark:text-white flex items-center gap-2">
+                <Send className="w-4 h-4 text-[#36B4FF]" />
+                Send Form — {sendForm.title}
+              </h3>
+              <button type="button" onClick={() => setSendForm(null)}>
+                <X className="w-4 h-4 text-slate-400" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setSendMode("link");
+                  setSendUserError(null);
+                }}
+                className={`flex flex-col items-start gap-1 p-3 rounded-xl border text-left transition ${sendMode === "link"
+                    ? "border-[#293381] bg-[#EBF7FF]/60 dark:border-[#36B4FF] dark:bg-slate-800/80"
+                    : "border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600"
+                  }`}
+              >
+                <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#293381] dark:text-white">
+                  <Link2 className="w-3.5 h-3.5 text-[#36B4FF]" />
+                  Copy the form link
+                </span>
+                <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                  Shareable URL
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setSendMode("user");
+                  setSendUserError(null);
+                  setSendUserSuccess(null);
+                }}
+                className={`flex flex-col items-start gap-1 p-3 rounded-xl border text-left transition ${sendMode === "user"
+                    ? "border-[#293381] bg-[#EBF7FF]/60 dark:border-[#36B4FF] dark:bg-slate-800/80"
+                    : "border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600"
+                  }`}
+              >
+                <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#293381] dark:text-white">
+                  <UserPlus className="w-3.5 h-3.5 text-[#36B4FF]" />
+                  Send to a user
+                </span>
+                <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                  Direct invite
+                </span>
+              </button>
+            </div>
+
+            {sendMode === "link" ? (
+              <div className="space-y-3">
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    readOnly
+                    value={
+                      typeof window !== "undefined"
+                        ? `${window.location.origin}/payroll/forms/${sendForm.id}`
+                        : `/payroll/forms/${sendForm.id}`
+                    }
+                    className="flex-1 px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-xs text-slate-700 dark:text-slate-200"
+                  />
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const url =
+                        typeof window !== "undefined"
+                          ? `${window.location.origin}/payroll/forms/${sendForm.id}`
+                          : `/payroll/forms/${sendForm.id}`;
+                      await navigator.clipboard.writeText(url);
+                      setCopiedFormLink(true);
+                      setTimeout(() => setCopiedFormLink(false), 2000);
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#293381] hover:bg-[#1F2664] text-white text-xs font-semibold shrink-0"
+                  >
+                    {copiedFormLink ? (
+                      <>
+                        <Check className="w-3.5 h-3.5" /> Copied
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-3.5 h-3.5" /> Copy Link
+                      </>
+                    )}
+                  </button>
+                </div>
+
+                <div className="flex items-center justify-between pt-2 border-t border-slate-200 dark:border-slate-800">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const target = sendForm;
+                      setSendForm(null);
+                      setFillForm(target);
+                      setFillAnswers({});
+                      setFillError(null);
+                    }}
+                    className="text-xs font-semibold text-[#293381] dark:text-[#36B4FF] hover:underline"
+                  >
+                    Submit entry manually instead
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSendForm(null)}
+                    className="px-3.5 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold"
+                  >
+                    Close
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  setSendUserError(null);
+                  setSendUserSuccess(null);
+                  if (!sendUserName.trim() || !sendUserEmail.trim()) {
+                    setSendUserError("Name and Email are required.");
+                    return;
+                  }
+                  setSendingToUser(true);
+                  try {
+                    const res = await fetch(`/payroll/api/forms/${sendForm.id}/send`, {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({
+                        name: sendUserName.trim(),
+                        email: sendUserEmail.trim(),
+                        number: sendUserNumber.trim(),
+                      }),
+                    });
+                    const json = await res.json().catch(() => ({}));
+                    if (!res.ok) {
+                      setSendUserError(json.error || "Failed to send form");
+                      return;
+                    }
+                    setSendUserSuccess({
+                      message: `Form sent to ${sendUserName.trim()} (${sendUserEmail.trim()}).`,
+                      shareUrl: json.shareUrl,
+                    });
+                  } finally {
+                    setSendingToUser(false);
+                  }
+                }}
+                className="space-y-3"
+              >
+                <div>
+                  <label className="block text-xs font-semibold mb-1">
+                    Name <span className="text-rose-500">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={sendUserName}
+                    onChange={(e) => setSendUserName(e.target.value)}
+                    placeholder="Enter recipient name"
+                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold mb-1">
+                    Email <span className="text-rose-500">*</span>
+                  </label>
+                  <input
+                    type="email"
+                    required
+                    value={sendUserEmail}
+                    onChange={(e) => setSendUserEmail(e.target.value)}
+                    placeholder="user@example.com"
+                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold mb-1">
+                    Number <span className="text-slate-400 font-normal">(Optional)</span>
+                  </label>
+                  <input
+                    type="tel"
+                    value={sendUserNumber}
+                    onChange={(e) => setSendUserNumber(e.target.value)}
+                    placeholder="Phone number (optional)"
+                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-xs"
+                  />
+                </div>
+
+                {sendUserError && (
+                  <div className="p-2.5 rounded-lg bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800 text-xs text-rose-700 dark:text-rose-300 font-medium">
+                    {sendUserError}
+                  </div>
+                )}
+
+                {sendUserSuccess && (
+                  <div className="p-2.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 text-xs text-emerald-700 dark:text-emerald-300 space-y-1">
+                    <div className="font-semibold">{sendUserSuccess.message}</div>
+                    <button
+                      type="button"
+                      onClick={() => navigator.clipboard.writeText(sendUserSuccess.shareUrl)}
+                      className="text-[11px] underline font-medium"
+                    >
+                      Copy personalized link
+                    </button>
+                  </div>
+                )}
+
+                <div className="flex justify-end gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
+                  <button
+                    type="button"
+                    onClick={() => setSendForm(null)}
+                    className="px-3.5 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={sendingToUser}
+                    className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-[#293381] hover:bg-[#1F2664] text-white text-xs font-semibold disabled:opacity-50"
+                  >
+                    {sendingToUser && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                    Send to user
+                  </button>
+                </div>
+              </form>
+            )}
           </div>
         </div>
       )}

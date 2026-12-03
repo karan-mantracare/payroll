@@ -1,12 +1,22 @@
 import { randomUUID } from "node:crypto";
 import { rawClient } from "@/lib/db/client";
+import {
+  getInvalidEmailLabels,
+  getInvalidNumberRangeLabels,
+  getMissingRequiredLabels,
+  type VisibilityLogic,
+} from "@/lib/forms/logic";
 
 export type QuestionType =
   | "SINGLE_CHOICE"
   | "MULTIPLE_CHOICE"
   | "TEXT"
+  | "EMAIL"
   | "NUMBER"
   | "DATE"
+  | "HEADING"
+  | "TEXT_BLOCK"
+  | "BREAK"
   | "PAGE_BREAK";
 
 export interface FormOption {
@@ -21,6 +31,12 @@ export interface FormQuestion {
   text: string;
   type: QuestionType;
   required?: boolean;
+  dropdown?: boolean;
+  visibility?: VisibilityLogic;
+  repeatByQuestionId?: string;
+  minValue?: number;
+  maxValue?: number;
+  colSpan?: "auto" | "full";
   options: FormOption[];
 }
 
@@ -32,6 +48,9 @@ export interface OrgFormRecord {
   description: string;
   scoringEnabled: boolean;
   passingScore: number | null;
+  layoutColumns: 1 | 2 | 3;
+  pageLayouts: Record<number, 1 | 2 | 3>;
+  requireAuth: boolean;
   questions: FormQuestion[];
   connectedOrgIds: string[];
   status: "ACTIVE" | "INACTIVE";
@@ -67,6 +86,9 @@ export async function ensureFormsTables(): Promise<void> {
       description TEXT DEFAULT '',
       scoring_enabled INTEGER NOT NULL DEFAULT 0,
       passing_score REAL,
+      layout_columns INTEGER NOT NULL DEFAULT 1,
+      page_layouts_json TEXT NOT NULL DEFAULT '{}',
+      require_auth INTEGER NOT NULL DEFAULT 0,
       questions_json TEXT NOT NULL DEFAULT '[]',
       connected_orgs_json TEXT NOT NULL DEFAULT '[]',
       status TEXT NOT NULL DEFAULT 'ACTIVE',
@@ -74,6 +96,26 @@ export async function ensureFormsTables(): Promise<void> {
       updated_at INTEGER NOT NULL
     );
   `);
+
+  const tableInfo = await rawClient.execute(`PRAGMA table_info(org_forms);`);
+  const hasLayoutCol = tableInfo.rows.some((r: any) => String(r.name) === "layout_columns");
+  if (!hasLayoutCol) {
+    await rawClient.execute(
+      `ALTER TABLE org_forms ADD COLUMN layout_columns INTEGER NOT NULL DEFAULT 1;`
+    );
+  }
+  const hasRequireAuthCol = tableInfo.rows.some((r: any) => String(r.name) === "require_auth");
+  if (!hasRequireAuthCol) {
+    await rawClient.execute(
+      `ALTER TABLE org_forms ADD COLUMN require_auth INTEGER NOT NULL DEFAULT 0;`
+    );
+  }
+  const hasPageLayoutsCol = tableInfo.rows.some((r: any) => String(r.name) === "page_layouts_json");
+  if (!hasPageLayoutsCol) {
+    await rawClient.execute(
+      `ALTER TABLE org_forms ADD COLUMN page_layouts_json TEXT NOT NULL DEFAULT '{}';`
+    );
+  }
 
   await rawClient.execute(`
     CREATE TABLE IF NOT EXISTS org_form_entries (
@@ -184,6 +226,25 @@ export async function ensureFormsTables(): Promise<void> {
   initialized = true;
 }
 
+function normalizeLayoutColumns(val: unknown): 1 | 2 | 3 {
+  const n = Number(val);
+  if (n === 2) return 2;
+  if (n === 3) return 3;
+  return 1;
+}
+
+function normalizePageLayouts(val: unknown): Record<number, 1 | 2 | 3> {
+  if (!val || typeof val !== "object") return {};
+  const result: Record<number, 1 | 2 | 3> = {};
+  for (const [k, v] of Object.entries(val as Record<string, unknown>)) {
+    const idx = Number(k);
+    if (Number.isInteger(idx) && idx >= 0) {
+      result[idx] = normalizeLayoutColumns(v);
+    }
+  }
+  return result;
+}
+
 function mapFormRow(row: any, entryCount = 0): OrgFormRecord {
   return {
     id: String(row.id),
@@ -193,6 +254,9 @@ function mapFormRow(row: any, entryCount = 0): OrgFormRecord {
     description: String(row.description || ""),
     scoringEnabled: Boolean(Number(row.scoring_enabled)),
     passingScore: row.passing_score !== null && row.passing_score !== undefined ? Number(row.passing_score) : null,
+    layoutColumns: normalizeLayoutColumns(row.layout_columns),
+    pageLayouts: normalizePageLayouts(safeParseJson(String(row.page_layouts_json || "{}"), {})),
+    requireAuth: Boolean(Number(row.require_auth ?? 0)),
     questions: safeParseJson(String(row.questions_json || "[]"), []),
     connectedOrgIds: safeParseJson(String(row.connected_orgs_json || "[]"), []),
     status: String(row.status || "ACTIVE") === "INACTIVE" ? "INACTIVE" : "ACTIVE",
@@ -270,6 +334,9 @@ export async function createForm(input: {
   description?: string;
   scoringEnabled?: boolean;
   passingScore?: number | null;
+  layoutColumns?: 1 | 2 | 3;
+  pageLayouts?: Record<number, 1 | 2 | 3>;
+  requireAuth?: boolean;
   questions?: FormQuestion[];
   connectedOrgIds?: string[];
 }): Promise<OrgFormRecord> {
@@ -279,10 +346,12 @@ export async function createForm(input: {
   const connected = Array.from(
     new Set([...(input.connectedOrgIds || []), input.organizationId])
   );
+  const layoutColumns = normalizeLayoutColumns(input.layoutColumns);
+  const pageLayouts = normalizePageLayouts(input.pageLayouts);
 
   await rawClient.execute({
-    sql: `INSERT INTO org_forms (id, organization_id, title, category, description, scoring_enabled, passing_score, questions_json, connected_orgs_json, status, created_at, updated_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);`,
+    sql: `INSERT INTO org_forms (id, organization_id, title, category, description, scoring_enabled, passing_score, layout_columns, page_layouts_json, require_auth, questions_json, connected_orgs_json, status, created_at, updated_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);`,
     args: [
       id,
       input.organizationId,
@@ -291,6 +360,9 @@ export async function createForm(input: {
       (input.description || "").trim(),
       input.scoringEnabled ? 1 : 0,
       input.scoringEnabled ? (input.passingScore ?? 0) : null,
+      layoutColumns,
+      JSON.stringify(pageLayouts),
+      input.requireAuth ? 1 : 0,
       JSON.stringify(input.questions || []),
       JSON.stringify(connected),
       "ACTIVE",
@@ -310,6 +382,9 @@ export async function updateForm(
     description: string;
     scoringEnabled: boolean;
     passingScore: number | null;
+    layoutColumns: 1 | 2 | 3;
+    pageLayouts: Record<number, 1 | 2 | 3>;
+    requireAuth: boolean;
     questions: FormQuestion[];
     connectedOrgIds: string[];
     status: "ACTIVE" | "INACTIVE";
@@ -330,6 +405,16 @@ export async function updateForm(
       ? updates.passingScore
       : existing.passingScore ?? 0
     : null;
+  const layoutColumns =
+    updates.layoutColumns !== undefined
+      ? normalizeLayoutColumns(updates.layoutColumns)
+      : existing.layoutColumns;
+  const pageLayouts =
+    updates.pageLayouts !== undefined
+      ? normalizePageLayouts(updates.pageLayouts)
+      : existing.pageLayouts;
+  const requireAuth =
+    updates.requireAuth !== undefined ? Boolean(updates.requireAuth) : existing.requireAuth;
   const questions = updates.questions !== undefined ? updates.questions : existing.questions;
   const connectedOrgIds =
     updates.connectedOrgIds !== undefined ? updates.connectedOrgIds : existing.connectedOrgIds;
@@ -337,7 +422,7 @@ export async function updateForm(
 
   await rawClient.execute({
     sql: `UPDATE org_forms
-          SET title = ?, category = ?, description = ?, scoring_enabled = ?, passing_score = ?, questions_json = ?, connected_orgs_json = ?, status = ?, updated_at = ?
+          SET title = ?, category = ?, description = ?, scoring_enabled = ?, passing_score = ?, layout_columns = ?, page_layouts_json = ?, require_auth = ?, questions_json = ?, connected_orgs_json = ?, status = ?, updated_at = ?
           WHERE id = ?;`,
     args: [
       title,
@@ -345,6 +430,9 @@ export async function updateForm(
       description,
       scoringEnabled ? 1 : 0,
       passingScore,
+      layoutColumns,
+      JSON.stringify(pageLayouts),
+      requireAuth ? 1 : 0,
       JSON.stringify(questions),
       JSON.stringify(connectedOrgIds),
       status,
@@ -370,6 +458,9 @@ export async function copyFormToOrg(
     description: source.description,
     scoringEnabled: source.scoringEnabled,
     passingScore: source.passingScore,
+    layoutColumns: source.layoutColumns,
+    pageLayouts: source.pageLayouts,
+    requireAuth: source.requireAuth,
     questions: source.questions,
     connectedOrgIds: [targetOrganizationId],
   });
@@ -411,8 +502,12 @@ export function evaluateFormSubmission(
   for (const q of form.questions) {
     if (
       q.type === "TEXT" ||
+      q.type === "EMAIL" ||
       q.type === "NUMBER" ||
       q.type === "DATE" ||
+      q.type === "HEADING" ||
+      q.type === "TEXT_BLOCK" ||
+      q.type === "BREAK" ||
       q.type === "PAGE_BREAK"
     ) {
       continue;
@@ -467,15 +562,36 @@ export async function submitFormEntry(
   const form = await getFormById(formId);
   if (!form) return null;
 
-  const missingRequired = form.questions.filter((q) => {
-    if (q.type === "PAGE_BREAK" || !q.required) return false;
-    const ans = input.answers?.[q.id];
-    if (Array.isArray(ans)) return ans.length === 0;
-    return String(ans ?? "").trim().length === 0;
-  });
+  const missingRequired = getMissingRequiredLabels(
+    form.questions,
+    form.questions,
+    input.answers || {}
+  );
   if (missingRequired.length > 0) {
     throw new Error(
-      `Please answer all required questions (${missingRequired.map((q) => q.text || "Untitled").join(", ")})`
+      `Please answer all required questions (${missingRequired.join(", ")})`
+    );
+  }
+
+  const invalidEmails = getInvalidEmailLabels(
+    form.questions,
+    form.questions,
+    input.answers || {}
+  );
+  if (invalidEmails.length > 0) {
+    throw new Error(
+      `Please enter a valid email address (must contain "@" and ".") for: ${invalidEmails.join(", ")}`
+    );
+  }
+
+  const invalidNumbers = getInvalidNumberRangeLabels(
+    form.questions,
+    form.questions,
+    input.answers || {}
+  );
+  if (invalidNumbers.length > 0) {
+    throw new Error(
+      `Please enter a number within the allowed range for: ${invalidNumbers.join(", ")}`
     );
   }
 

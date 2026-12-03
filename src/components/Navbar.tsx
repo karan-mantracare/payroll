@@ -2,11 +2,11 @@
 
 import { NotificationBell } from "@/components/NotificationBell";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { useAuth } from "./AuthGate";
 import { PortalSwitcher } from "./PortalSwitcher";
 import { BrandLogo } from "./BrandLogo";
-import { LogOut, User, ShieldCheck, Sun, Moon, Menu, X, Building2 } from "lucide-react";
+import { LogOut, User, ShieldCheck, Sun, Moon, Menu, X, Building2, ChevronDown, Check } from "lucide-react";
 
 interface CompanyOption {
   id: string;
@@ -25,6 +25,26 @@ export function Navbar({ portal, onToggleMobileMenu, isMobileMenuOpen }: NavbarP
   const [isDark, setIsDark] = useState<boolean>(false);
   const [companies, setCompanies] = useState<CompanyOption[]>([]);
   const [selectedCompanyId, setSelectedCompanyId] = useState<string>("");
+  const [companyMenuOpen, setCompanyMenuOpen] = useState(false);
+  const companyMenuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!companyMenuOpen) return;
+    const handleClickOutside = (e: MouseEvent) => {
+      if (companyMenuRef.current && !companyMenuRef.current.contains(e.target as Node)) {
+        setCompanyMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setCompanyMenuOpen(false);
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [companyMenuOpen]);
 
   useEffect(() => {
     const isDarkMode = document.documentElement.classList.contains("dark");
@@ -117,24 +137,89 @@ export function Navbar({ portal, onToggleMobileMenu, isMobileMenuOpen }: NavbarP
         <PortalSwitcher />
 
         {/* Company Dropdown (fetched from Org Settings) */}
-        {companies.length > 0 && (
-          <div className="relative flex items-center">
-            <Building2 className="w-3.5 h-3.5 text-[#36B4FF] absolute left-2.5 pointer-events-none" />
-            <select
-              value={selectedCompanyId}
-              onChange={(e) => handleCompanyChange(e.target.value)}
-              aria-label="Select Company"
-              title="Company (from Org Settings)"
-              className="pl-8 pr-6 py-1.5 text-xs font-semibold rounded-lg bg-slate-50 hover:bg-slate-100 dark:bg-slate-800 dark:hover:bg-slate-750 text-[#293381] dark:text-white border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-[#36B4FF] transition shadow-xs cursor-pointer max-w-[160px] sm:max-w-[220px] truncate"
-            >
-              {companies.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-          </div>
-        )}
+        {companies.length > 0 && (() => {
+          const activeCompany =
+            companies.find((c) => c.id === selectedCompanyId) || companies[0];
+          return (
+            <div ref={companyMenuRef} className="relative">
+              <button
+                type="button"
+                onClick={() => setCompanyMenuOpen((prev) => !prev)}
+                aria-label="Select Company"
+                aria-expanded={companyMenuOpen}
+                title={activeCompany?.name || "Company (from Org Settings)"}
+                className={`inline-flex items-center gap-2 px-3 py-1.5 text-xs font-semibold rounded-xl border transition shadow-xs cursor-pointer max-w-[190px] sm:max-w-[250px] ${
+                  companyMenuOpen
+                    ? "bg-[#EBF7FF]/70 dark:bg-slate-800 border-[#36B4FF] text-[#293381] dark:text-white ring-2 ring-[#36B4FF]/25"
+                    : "bg-slate-50 hover:bg-white dark:bg-slate-800/90 dark:hover:bg-slate-800 border-slate-200 dark:border-slate-700 text-[#293381] dark:text-white"
+                }`}
+              >
+                <span className="w-5 h-5 rounded-md bg-[#EBF7FF] dark:bg-[#36B4FF]/15 flex items-center justify-center shrink-0">
+                  <Building2 className="w-3.5 h-3.5 text-[#36B4FF]" />
+                </span>
+                <span className="truncate">{activeCompany?.name}</span>
+                <ChevronDown
+                  className={`w-3.5 h-3.5 text-slate-400 shrink-0 transition-transform duration-150 ${
+                    companyMenuOpen ? "rotate-180 text-[#293381] dark:text-[#36B4FF]" : ""
+                  }`}
+                />
+              </button>
+
+              {companyMenuOpen && (
+                <div className="absolute right-0 mt-2 w-72 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-xl py-1.5 z-50">
+                  <div className="px-3 py-1.5 border-b border-slate-100 dark:border-slate-800 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                    Organization
+                  </div>
+                  <div className="max-h-64 overflow-y-auto py-1">
+                    {companies.map((c) => {
+                      const isActive = c.id === activeCompany?.id;
+                      return (
+                        <button
+                          key={c.id}
+                          type="button"
+                          onClick={() => {
+                            handleCompanyChange(c.id);
+                            setCompanyMenuOpen(false);
+                          }}
+                          className={`w-full flex items-center justify-between gap-2.5 px-3 py-2 text-left transition ${
+                            isActive
+                              ? "bg-[#EBF7FF]/80 dark:bg-[#36B4FF]/15 text-[#293381] dark:text-[#36B4FF]"
+                              : "text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
+                          }`}
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <span
+                              className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${
+                                isActive
+                                  ? "bg-[#293381] text-white dark:bg-[#36B4FF] dark:text-slate-950"
+                                  : "bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400"
+                              }`}
+                            >
+                              <Building2 className="w-3.5 h-3.5" />
+                            </span>
+                            <div className="min-w-0">
+                              <div className="text-xs font-semibold truncate">
+                                {c.name}
+                              </div>
+                              {c.slug && (
+                                <div className="text-[10px] font-mono text-slate-400 truncate">
+                                  {c.slug}
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                          {isActive && (
+                            <Check className="w-4 h-4 text-[#293381] dark:text-[#36B4FF] shrink-0" />
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
+          );
+        })()}
 
         {/* Theme Toggle (Light / Dark) */}
         <button

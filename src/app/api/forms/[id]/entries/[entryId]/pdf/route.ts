@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSessionContext } from "@/lib/auth/session";
 import { getFormById, getFormEntryById } from "@/lib/forms/service";
+import { formatRepeatedAnswer } from "@/lib/forms/logic";
 
 export const runtime = "nodejs";
 
@@ -35,15 +36,28 @@ export async function POST(
     }
 
     const questionBlocks = form.questions
-      .filter((q) => q.type !== "PAGE_BREAK")
+      .filter(
+        (q) =>
+          q.type !== "PAGE_BREAK" &&
+          q.type !== "HEADING" &&
+          q.type !== "TEXT_BLOCK" &&
+          q.type !== "BREAK"
+      )
       .map((q, idx) => {
         const rawAns = entry.answers[q.id];
         let userAnswerText = "No answer provided";
         let isCorrect = false;
         let correctAnswerText = "";
 
-        const isDirectInput = q.type === "TEXT" || q.type === "NUMBER" || q.type === "DATE";
-        if (isDirectInput) {
+        const isDirectInput =
+          q.type === "TEXT" ||
+          q.type === "EMAIL" ||
+          q.type === "NUMBER" ||
+          q.type === "DATE" ||
+          Boolean(q.repeatByQuestionId);
+        if (q.repeatByQuestionId) {
+          userAnswerText = formatRepeatedAnswer(q, entry.answers) || "No answer provided";
+        } else if (isDirectInput) {
           userAnswerText = String(rawAns || "No answer provided");
         } else if (q.type === "SINGLE_CHOICE") {
           const selectedOpt = q.options.find((o) => o.id === rawAns);
