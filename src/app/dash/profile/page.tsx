@@ -79,14 +79,25 @@ export default function EmployeeProfilePage() {
   const [banner, setBanner] = useState<{ type: "success" | "error"; text: string } | null>(null);
   const [withdrawingId, setWithdrawingId] = useState<string | null>(null);
 
+  // Two-Factor / OTP Settings state
+  const [otpEnables, setOtpEnables] = useState<0 | 1>(0);
+  const [otpMethod, setOtpMethod] = useState<"email" | "phone" | "totp">("email");
+  const [otpAlwaysOn, setOtpAlwaysOn] = useState(false);
+  const [savingOtp, setSavingOtp] = useState(false);
+
   const loadAll = useCallback(async () => {
     try {
       const requestsPromise = fetch("/payroll/api/profile/change-requests", { cache: "no-store" });
+      const otpPromise = fetch("/payroll/api/profile/otp", { cache: "no-store" });
       const empPromise = user?.employeeId
         ? fetch(`/payroll/api/employees/${user.employeeId}`, { cache: "no-store" })
         : Promise.resolve(null);
 
-      const [empRes, reqRes] = await Promise.all([empPromise, requestsPromise]);
+      const [empRes, reqRes, otpRes] = await Promise.all([
+        empPromise,
+        requestsPromise,
+        otpPromise,
+      ]);
 
       if (empRes && empRes.ok) {
         const empJson = await empRes.json();
@@ -96,6 +107,17 @@ export default function EmployeeProfilePage() {
       if (reqRes.ok) {
         const reqJson = await reqRes.json();
         setChangeRequests(Array.isArray(reqJson.requests) ? reqJson.requests : []);
+      }
+
+      if (otpRes.ok) {
+        const otpJson = await otpRes.json();
+        setOtpEnables(Number(otpJson.otpEnables) === 1 ? 1 : 0);
+        setOtpMethod(
+          otpJson.otpMethod === "phone" || otpJson.otpMethod === "totp"
+            ? otpJson.otpMethod
+            : "email"
+        );
+        setOtpAlwaysOn(Boolean(otpJson.otpAlwaysOn));
       }
     } catch {
       // handled silently
@@ -493,6 +515,106 @@ export default function EmployeeProfilePage() {
               </div>
             </div>
           )}
+
+          {/* Security & OTP Verification Settings */}
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 shadow-sm space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-200 dark:border-slate-800">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-lg bg-[#EBF7FF] dark:bg-[#36B4FF]/15 text-[#293381] dark:text-[#36B4FF] flex items-center justify-center shrink-0">
+                  <Shield className="w-4 h-4" />
+                </div>
+                <div>
+                  <h2 className="text-sm font-bold text-[#293381] dark:text-white">
+                    Two-Factor Authentication (OTP)
+                  </h2>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    Activate OTP verification on Email when signing in to your account.
+                  </p>
+                </div>
+              </div>
+
+              {otpAlwaysOn && (
+                <span className="px-2.5 py-1 rounded-full bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-[11px] font-semibold text-amber-800 dark:text-amber-300 whitespace-nowrap">
+                  Always On (System Policy)
+                </span>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-center">
+              <label className="flex items-center gap-3 p-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/40 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={otpEnables === 1}
+                  onChange={(e) => setOtpEnables(e.target.checked ? 1 : 0)}
+                  className="w-4 h-4 accent-[#293381] cursor-pointer"
+                />
+                <div>
+                  <div className="text-xs font-bold text-slate-900 dark:text-white">
+                    Activate OTP on Login
+                  </div>
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Require a 6-digit verification code after password check
+                  </div>
+                </div>
+              </label>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  OTP Delivery Method
+                </label>
+                <select
+                  value={otpMethod}
+                  onChange={(e) =>
+                    setOtpMethod(e.target.value as "email" | "phone" | "totp")
+                  }
+                  className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-semibold text-slate-900 dark:text-white"
+                >
+                  <option value="email">Email ({user?.email || "Work Email"})</option>
+                  <option value="phone">Phone (SMS)</option>
+                  <option value="totp">Authenticator App (TOTP)</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end pt-2">
+              <button
+                type="button"
+                disabled={savingOtp}
+                onClick={async () => {
+                  setSavingOtp(true);
+                  setBanner(null);
+                  try {
+                    const res = await fetch("/payroll/api/profile/otp", {
+                      method: "PATCH",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({ otpEnables, otpMethod }),
+                    });
+                    const json = await res.json().catch(() => ({}));
+                    if (!res.ok) {
+                      setBanner({
+                        type: "error",
+                        text: json.error || "Failed to update OTP settings.",
+                      });
+                      return;
+                    }
+                    setBanner({
+                      type: "success",
+                      text:
+                        otpEnables === 1
+                          ? `OTP activated via ${otpMethod.toUpperCase()}.`
+                          : "OTP preference saved (disabled for your account unless system-wide policy is active).",
+                    });
+                  } finally {
+                    setSavingOtp(false);
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#293381] hover:bg-[#1F2664] text-white text-xs font-semibold transition disabled:opacity-50"
+              >
+                {savingOtp && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                Save OTP Settings
+              </button>
+            </div>
+          </div>
 
           {/* Sensitive Compensation & Banking Details */}
           {(profile?.id || user?.employeeId) && (

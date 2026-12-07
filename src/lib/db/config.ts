@@ -202,13 +202,25 @@ export function resolveDatabaseConfig(customEnv?: Record<string, string | undefi
   }
 
   if (rawEnv === "development" || rawEnv === "local") {
-    const url = envSource.TURSO_DATABASE_URL?.trim() || "file:local.db";
-    const authToken = envSource.TURSO_AUTH_TOKEN?.trim() || undefined;
+    const devUrl = envSource.TURSO_DATABASE_URL?.trim();
+    const useStagingFallback = !devUrl || isDisposableDatabase(devUrl);
+    const url = useStagingFallback
+      ? envSource.TURSO_STAGING_DATABASE_URL?.trim() || ""
+      : devUrl;
+    const authToken = useStagingFallback
+      ? envSource.TURSO_STAGING_AUTH_TOKEN?.trim() || undefined
+      : envSource.TURSO_AUTH_TOKEN?.trim() || undefined;
+
+    if (!url || isDisposableDatabase(url)) {
+      throw new Error(
+        "[Database Configuration Error] Local SQLite (file:local.db) is disabled. A remote Turso URL (TURSO_STAGING_DATABASE_URL or TURSO_DATABASE_URL) is required."
+      );
+    }
 
     // Validate that development does not target production
     if (isProductionDestination(url, authToken, envSource)) {
       throw new Error(
-        "[Database Configuration Error] Ambiguous configuration: PAYROLL_DB_ENV is set to development, but TURSO_DATABASE_URL points to the PRODUCTION database. Execution halted immediately."
+        "[Database Configuration Error] Ambiguous configuration: PAYROLL_DB_ENV is set to development, but the resolved Turso URL points to the PRODUCTION database. Execution halted immediately."
       );
     }
 
@@ -217,10 +229,10 @@ export function resolveDatabaseConfig(customEnv?: Record<string, string | undefi
       url,
       authToken,
       isProduction: false,
-      isStaging: false,
+      isStaging: useStagingFallback,
       isDevelopment: true,
       isTest: false,
-      isDisposable: isDisposableDatabase(url),
+      isDisposable: false,
     };
   }
 
@@ -237,9 +249,21 @@ export function resolveDatabaseConfig(customEnv?: Record<string, string | undefi
     );
   }
 
-  // Default to development
-  const url = envSource.TURSO_DATABASE_URL?.trim() || "file:local.db";
-  const authToken = envSource.TURSO_AUTH_TOKEN?.trim() || undefined;
+  // Default to remote Turso (never local.db)
+  const devUrl = envSource.TURSO_DATABASE_URL?.trim();
+  const useStagingFallback = !devUrl || isDisposableDatabase(devUrl);
+  const url = useStagingFallback
+    ? envSource.TURSO_STAGING_DATABASE_URL?.trim() || ""
+    : devUrl;
+  const authToken = useStagingFallback
+    ? envSource.TURSO_STAGING_AUTH_TOKEN?.trim() || undefined
+    : envSource.TURSO_AUTH_TOKEN?.trim() || undefined;
+
+  if (!url || isDisposableDatabase(url)) {
+    throw new Error(
+      "[Database Configuration Error] Local SQLite (file:local.db) is disabled. A remote Turso URL (TURSO_STAGING_DATABASE_URL or TURSO_DATABASE_URL) is required."
+    );
+  }
 
   if (isProductionDestination(url, authToken, envSource)) {
     throw new Error(
@@ -252,10 +276,10 @@ export function resolveDatabaseConfig(customEnv?: Record<string, string | undefi
     url,
     authToken,
     isProduction: false,
-    isStaging: false,
+    isStaging: useStagingFallback,
     isDevelopment: true,
     isTest: false,
-    isDisposable: isDisposableDatabase(url),
+    isDisposable: false,
   };
 }
 

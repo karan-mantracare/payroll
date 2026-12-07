@@ -152,51 +152,12 @@ export async function seedDatabase() {
       loc: "loc_delhi",
       manager: null,
       hierarchy: "[]",
-      password: "test@2026",
+      password: "Test@2026",
       basic: 350000,
       gross: 420000,
       net: 320000,
       bankAcc: "987654321008",
       taxId: "AAAPL0008A",
-    },
-    {
-      id: "2",
-      platformUserId: "plt_2",
-      name: "Admin Mantra",
-      email: "admin@mantra.care",
-      role: "SUPER_ADMIN",
-      empId: "EMP-012",
-      title: "Operations & Payroll Super Administrator",
-      dept: "dept_fin",
-      team: null,
-      loc: "loc_delhi",
-      manager: "EMP-008",
-      hierarchy: '["EMP-008"]',
-      password: "test@2026",
-      basic: 250000,
-      gross: 300000,
-      net: 240000,
-      bankAcc: "987654321012",
-      taxId: "AAAPL0012A",
-    },
-    {
-      id: "3",
-      platformUserId: "plt_3",
-      name: "Siddharth SuperAdmin",
-      email: "superadmin@mantracare.com",
-      role: "SUPER_ADMIN",
-      empId: "EMP-001",
-      title: "Chief Executive Officer & SuperAdmin",
-      dept: "dept_hr",
-      team: "team_hr_ops",
-      loc: "loc_delhi",
-      manager: null,
-      hierarchy: "[]",
-      basic: 350000,
-      gross: 420000,
-      net: 320000,
-      bankAcc: "987654321001",
-      taxId: "AAAPL0001S",
     },
     {
       id: "4",
@@ -372,6 +333,26 @@ export async function seedDatabase() {
       bankAcc: "987654321011",
       taxId: "AAAPL0011E",
     },
+    {
+      id: "13",
+      platformUserId: "plt_13",
+      name: "Himanshu",
+      email: "himanshu@mantra.care",
+      role: "SUPER_ADMIN",
+      empId: "EMP-013",
+      title: "Super Administrator",
+      dept: "dept_hr",
+      team: "team_hr_ops",
+      loc: "loc_delhi",
+      manager: "EMP-008",
+      hierarchy: '["EMP-008"]',
+      password: "Test@2026",
+      basic: 250000,
+      gross: 300000,
+      net: 240000,
+      bankAcc: "987654321013",
+      taxId: "AAAPL0013H",
+    },
   ];
 
   for (const u of seedUsers) {
@@ -383,7 +364,7 @@ export async function seedDatabase() {
     });
 
     // Insert User Credentials
-    const userPassword = (u as any).password || "MantraCare@2026!";
+    const userPassword = (u as any).password || "Test@2026";
     const devPasswordHash = await hashPassword(userPassword, 12);
     await rawClient.execute({
       sql: `INSERT OR REPLACE INTO user_credentials

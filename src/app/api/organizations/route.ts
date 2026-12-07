@@ -2,8 +2,24 @@ import { NextRequest, NextResponse } from "next/server";
 import { randomUUID } from "node:crypto";
 import { asc, sql } from "drizzle-orm";
 import { getSessionContext } from "@/lib/auth/session";
-import { db } from "@/lib/db/client";
+import { db, rawClient } from "@/lib/db/client";
 import { departments, employees, locations, organizations } from "@/lib/db/schema";
+
+let orgDisplayColEnsured = false;
+async function ensureOrgDisplayNameColumn() {
+  if (orgDisplayColEnsured) return;
+  try {
+    const info = await rawClient.execute(`PRAGMA table_info(organizations);`);
+    if (!info.rows.some((r: any) => String(r.name) === "display_name")) {
+      await rawClient.execute(
+        `ALTER TABLE organizations ADD COLUMN display_name TEXT NOT NULL DEFAULT '';`
+      );
+    }
+    orgDisplayColEnsured = true;
+  } catch {
+    // Retry next time
+  }
+}
 
 export async function GET() {
   try {
@@ -11,6 +27,8 @@ export async function GET() {
     if (!session) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+
+    await ensureOrgDisplayNameColumn();
 
     const [orgs, empCounts, deptCounts, locCounts] = await Promise.all([
       db.select().from(organizations).orderBy(asc(organizations.createdAt)),
@@ -81,8 +99,11 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    await ensureOrgDisplayNameColumn();
     const body = await req.json();
     const name = typeof body?.name === "string" ? body.name.trim() : "";
+    const displayName =
+      typeof body?.displayName === "string" ? body.displayName.trim() : "";
     if (name.length < 2) {
       return NextResponse.json(
         { error: "Company name must be at least 2 characters." },
@@ -102,6 +123,7 @@ export async function POST(req: NextRequest) {
     const newOrg = {
       id: `org_${randomUUID().slice(0, 8)}`,
       name,
+      displayName,
       slug,
       createdAt: Date.now(),
     };

@@ -27,7 +27,7 @@ export type LoginState =
   | "forbidden"
   | "recoverable_error";
 
-const REQUEST_TIMEOUT_MS = 6000;
+const REQUEST_TIMEOUT_MS = 20000;
 
 export default function LoginPage() {
   const { user } = useAuth();
@@ -233,6 +233,13 @@ export default function LoginPage() {
           setPassword("");
           setLoginState("recoverable_error");
         }
+        return;
+      }
+
+      if (data.otpRequired === false) {
+        setPassword("");
+        setLoginState("authenticated");
+        window.location.href = data.redirectUrl || "/payroll/dash";
         return;
       }
 

@@ -4,6 +4,7 @@ import { sqliteTable, text, integer, real } from "drizzle-orm/sqlite-core";
 export const organizations = sqliteTable("organizations", {
   id: text("id").primaryKey(),
   name: text("name").notNull(),
+  displayName: text("display_name").notNull().default(""),
   slug: text("slug").notNull().unique(),
   createdAt: integer("created_at").notNull(),
 });
@@ -26,8 +27,11 @@ export const locations = sqliteTable("locations", {
     .notNull()
     .references(() => organizations.id),
   name: text("name").notNull(),
+  shortName: text("short_name").notNull().default(""),
+  address: text("address").notNull().default(""),
   city: text("city").notNull(),
   country: text("country").notNull().default("India"),
+  isMain: integer("is_main").notNull().default(0),
   createdAt: integer("created_at").notNull(),
 });
 
@@ -48,6 +52,8 @@ export const users = sqliteTable("users", {
   email: text("email").notNull().unique(),
   name: text("name").notNull(),
   status: text("status").notNull().default("ACTIVE"), // ACTIVE, SUSPENDED, INACTIVE
+  otpEnables: integer("otp_enables").notNull().default(0), // 1 or 0
+  otpMethod: text("otp_method").notNull().default("email"), // email, phone, totp
   createdAt: integer("created_at").notNull(),
   updatedAt: integer("updated_at").notNull(),
 });

@@ -103,6 +103,7 @@ export class EmailOtpDeliveryProvider implements OtpDeliveryProvider {
           Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify(payload),
+        signal: AbortSignal.timeout(8000),
       });
 
       if (!response.ok) {
@@ -131,6 +132,10 @@ export class EmailOtpDeliveryProvider implements OtpDeliveryProvider {
       };
     } catch (err: any) {
       console.error("[OTP Delivery] Network error dispatching OTP email:", err?.message);
+      if (process.env.NODE_ENV !== "production") {
+        console.warn("[OTP Delivery] Falling back to Console Delivery in non-production.");
+        return new ConsoleOtpDeliveryProvider().sendOtp(params);
+      }
       return {
         success: false,
         provider: this.name,

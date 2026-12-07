@@ -22,14 +22,51 @@ const LOCKOUT_DURATION_MS = parseInt(process.env.ACCOUNT_LOCKOUT_DURATION_MINUTE
 const OTP_TTL_MS = parseInt(process.env.OTP_EXPIRY_SECONDS || "900", 10) * 1000;
 const OTP_MAX_ATTEMPTS = parseInt(process.env.OTP_MAX_ATTEMPTS || "5", 10);
 
+export function isOtpAlwaysOn(): boolean {
+  const raw = (process.env.OTP_ALWAYS_ON ?? process.env.otp_always_on ?? "").trim().toLowerCase();
+  return raw === "yes" || raw === "true" || raw === "1";
+}
+
+let userOtpColumnsEnsured = false;
+export async function ensureUserOtpColumns(): Promise<void> {
+  if (userOtpColumnsEnsured) return;
+  try {
+    const info = await rawClient.execute(`PRAGMA table_info(users);`);
+    const cols = new Set(info.rows.map((r: any) => String(r.name)));
+    if (!cols.has("otp_enables")) {
+      await rawClient.execute(
+        `ALTER TABLE users ADD COLUMN otp_enables INTEGER NOT NULL DEFAULT 0;`
+      );
+    }
+    if (!cols.has("otp_method")) {
+      await rawClient.execute(
+        `ALTER TABLE users ADD COLUMN otp_method TEXT NOT NULL DEFAULT 'email';`
+      );
+    }
+    userOtpColumnsEnsured = true;
+  } catch {
+    // Will retry on next call if table isn't ready yet
+  }
+}
+
 export interface DirectAuthResult {
   success: boolean;
   code?: string;
   error?: string;
+  otpRequired?: boolean;
   challengeToken?: string;
   emailMasked?: string;
   expiresAt?: number;
   isDevStaticEnabled?: boolean;
+  sessionId?: string;
+  redirectUrl?: string;
+  user?: {
+    id: string;
+    employeeId?: string;
+    name: string;
+    email: string;
+    roles: string[];
+  };
   correlationId?: string;
 }
 
@@ -226,11 +263,14 @@ export async function validateCredentials(email: string, password: string) {
  */
 export async function initiateLoginChallenge(
   email: string,
-  password: string
+  password: string,
+  ipAddress = "127.0.0.1",
+  userAgent = "unknown"
 ): Promise<DirectAuthResult> {
   const correlationId = generateCorrelationId("auth_init");
 
   try {
+    await ensureUserOtpColumns();
     const validation = await validateCredentials(email, password);
 
     if (!validation.success || !validation.user || !validation.employee) {
@@ -242,7 +282,66 @@ export async function initiateLoginChallenge(
       };
     }
 
-    const { user } = validation;
+    const { user, employee: emp } = validation;
+    const userOtpEnabled = Number((user as any).otpEnables ?? 0) === 1;
+    const requireOtp = isOtpAlwaysOn() || userOtpEnabled;
+
+    if (!requireOtp) {
+      const assignedRoles = await db
+        .select()
+        .from(userRoles)
+        .where(eq(userRoles.userId, user.id));
+
+      const roleKeys = assignedRoles.map((r) => r.roleKey as RoleKey);
+      const { effectivePermissions, isSuperAdmin } = resolveUserPermissions(roleKeys);
+      const canAccessAdmin = isSuperAdmin || effectivePermissions.has("portal.admin.access");
+      const canAccessEmployee = isSuperAdmin || effectivePermissions.has("portal.employee.access");
+
+      if (!canAccessAdmin && !canAccessEmployee) {
+        return {
+          success: false,
+          code: "PORTAL_ACCESS_DENIED",
+          error: "Access denied. Your account does not have permission to access any portal.",
+          correlationId,
+        };
+      }
+
+      const redirectUrl = canAccessAdmin ? "/payroll/admin" : "/payroll/dash";
+      const tokenHash = hashOtp(randomBytes(32).toString("hex"));
+      const sessionId = await createSession(user.id, tokenHash, ipAddress, userAgent);
+
+      await logAuditEvent({
+        actorUserId: user.id,
+        actorEmployeeId: emp.id,
+        action: "USER_LOGIN_DIRECT",
+        targetEntity: "users",
+        targetId: user.id,
+        changes: {
+          authMethod: "DIRECT_PASSWORD",
+          email: user.email,
+          roles: roleKeys,
+          ipAddress,
+        },
+        ipAddress,
+        userAgent,
+      });
+
+      return {
+        success: true,
+        otpRequired: false,
+        sessionId,
+        redirectUrl,
+        correlationId,
+        user: {
+          id: user.id,
+          employeeId: emp.id,
+          name: user.name,
+          email: user.email,
+          roles: roleKeys,
+        },
+      };
+    }
+
     const now = Date.now();
     const expiresAt = now + OTP_TTL_MS;
 
@@ -329,6 +428,7 @@ export async function initiateLoginChallenge(
 
     return {
       success: true,
+      otpRequired: true,
       challengeToken,
       emailMasked: maskEmail(user.email),
       expiresAt,

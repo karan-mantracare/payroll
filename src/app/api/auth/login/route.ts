@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { initiateLoginChallenge } from "@/lib/auth/direct";
+import { SESSION_COOKIE_NAME } from "@/lib/auth/session";
 import { generateCorrelationId, logSecureError, sanitizeUserFacingError } from "@/lib/security/safe-logger";
 
 export async function POST(req: NextRequest) {
@@ -33,7 +34,13 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const result = await initiateLoginChallenge(email, password);
+    const ipAddress =
+      req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+      req.headers.get("x-real-ip") ||
+      "127.0.0.1";
+    const userAgent = req.headers.get("user-agent") || "unknown";
+
+    const result = await initiateLoginChallenge(email, password, ipAddress, userAgent);
 
     if (!result.success) {
       const status =
@@ -41,6 +48,8 @@ export async function POST(req: NextRequest) {
           ? 423 // Locked
           : result.code === "EMPLOYEE_INACTIVE" || result.code === "ACCOUNT_INACTIVE"
           ? 403 // Forbidden
+          : result.code === "PORTAL_ACCESS_DENIED"
+          ? 403
           : 401; // Unauthorized
 
       return NextResponse.json(
@@ -54,8 +63,34 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    if (result.otpRequired === false && result.sessionId) {
+      const response = NextResponse.json({
+        success: true,
+        otpRequired: false,
+        redirectUrl: result.redirectUrl,
+        user: result.user,
+        correlationId: result.correlationId || correlationId,
+      });
+
+      const isProduction = process.env.NODE_ENV === "production";
+      const maxAge = parseInt(process.env.SESSION_EXPIRY_SECONDS || "28800", 10);
+
+      response.cookies.set({
+        name: SESSION_COOKIE_NAME,
+        value: result.sessionId,
+        httpOnly: true,
+        secure: isProduction,
+        sameSite: "lax",
+        path: "/payroll",
+        maxAge,
+      });
+
+      return response;
+    }
+
     return NextResponse.json({
       success: true,
+      otpRequired: true,
       challengeToken: result.challengeToken,
       emailMasked: result.emailMasked,
       expiresAt: result.expiresAt,

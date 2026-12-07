@@ -10,16 +10,24 @@ export default function AdminAccessPage() {
     totalCount: number;
   } | null>(null);
   const [loading, setLoading] = useState(true);
+  const [auditError, setAuditError] = useState<string | null>(null);
 
   const fetchAuditLogs = () => {
     setLoading(true);
-    fetch("/payroll/api/audit")
-      .then((res) => res.json())
-      .then((data) => {
+    setAuditError(null);
+    fetch("/payroll/api/audit", { cache: "no-store" })
+      .then(async (res) => {
+        const data = await res.json().catch(() => null);
+        if (!res.ok || !data?.integrity) {
+          throw new Error(data?.error || "Unable to load audit logs.");
+        }
         setAuditData(data);
-        setLoading(false);
       })
-      .catch(() => setLoading(false));
+      .catch((err: any) => {
+        setAuditData(null);
+        setAuditError(err?.message || "Unable to load audit logs.");
+      })
+      .finally(() => setLoading(false));
   };
 
   useEffect(() => {
@@ -91,7 +99,7 @@ export default function AdminAccessPage() {
               Append-only cryptographic hash chain: any modified or dropped log breaks the verification check.
             </p>
           </div>
-          {auditData && (
+          {auditData?.integrity && (
             <div className={`px-2.5 py-1 rounded-full text-xs font-semibold flex items-center gap-1.5 border ${
               auditData.integrity.chainValid
                 ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/20"
@@ -108,6 +116,12 @@ export default function AdminAccessPage() {
                   <span>Chain Tampered: {auditData.integrity.error}</span>
                 </>
               )}
+            </div>
+          )}
+          {auditError && (
+            <div className="px-2.5 py-1 rounded-full text-xs font-semibold flex items-center gap-1.5 border bg-amber-500/10 text-amber-400 border-amber-500/20">
+              <ShieldAlert className="w-3.5 h-3.5" />
+              <span>{auditError}</span>
             </div>
           )}
         </div>

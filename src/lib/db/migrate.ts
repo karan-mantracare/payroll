@@ -80,10 +80,18 @@ export async function runMigrations(options?: RunMigrationsOptions) {
     CREATE TABLE IF NOT EXISTS organizations (
       id TEXT PRIMARY KEY,
       name TEXT NOT NULL,
+      display_name TEXT NOT NULL DEFAULT '',
       slug TEXT NOT NULL UNIQUE,
       created_at INTEGER NOT NULL
     );
   `);
+
+  const orgCols = await rawClient.execute(`PRAGMA table_info(organizations);`);
+  if (!orgCols.rows.some((r: any) => String(r.name) === "display_name")) {
+    await rawClient.execute(
+      `ALTER TABLE organizations ADD COLUMN display_name TEXT NOT NULL DEFAULT '';`
+    );
+  }
 
   await rawClient.execute(`
     CREATE TABLE IF NOT EXISTS departments (
@@ -100,11 +108,22 @@ export async function runMigrations(options?: RunMigrationsOptions) {
       id TEXT PRIMARY KEY,
       organization_id TEXT NOT NULL REFERENCES organizations(id),
       name TEXT NOT NULL,
+      short_name TEXT NOT NULL DEFAULT '',
+      address TEXT NOT NULL DEFAULT '',
       city TEXT NOT NULL,
       country TEXT NOT NULL DEFAULT 'India',
       created_at INTEGER NOT NULL
     );
   `);
+
+  const locCols = await rawClient.execute(`PRAGMA table_info(locations);`);
+  const locColNames = new Set(locCols.rows.map((r: any) => String(r.name)));
+  if (!locColNames.has("short_name")) {
+    await rawClient.execute(`ALTER TABLE locations ADD COLUMN short_name TEXT NOT NULL DEFAULT '';`);
+  }
+  if (!locColNames.has("address")) {
+    await rawClient.execute(`ALTER TABLE locations ADD COLUMN address TEXT NOT NULL DEFAULT '';`);
+  }
 
   await rawClient.execute(`
     CREATE TABLE IF NOT EXISTS teams (
@@ -122,10 +141,26 @@ export async function runMigrations(options?: RunMigrationsOptions) {
       email TEXT NOT NULL UNIQUE,
       name TEXT NOT NULL,
       status TEXT NOT NULL DEFAULT 'ACTIVE',
+      otp_enables INTEGER NOT NULL DEFAULT 0,
+      otp_method TEXT NOT NULL DEFAULT 'email',
       created_at INTEGER NOT NULL,
       updated_at INTEGER NOT NULL
     );
   `);
+
+  const userCols = await rawClient.execute(`PRAGMA table_info(users);`);
+  const hasOtpEnables = userCols.rows.some((r: any) => String(r.name) === "otp_enables");
+  if (!hasOtpEnables) {
+    await rawClient.execute(
+      `ALTER TABLE users ADD COLUMN otp_enables INTEGER NOT NULL DEFAULT 0;`
+    );
+  }
+  const hasOtpMethod = userCols.rows.some((r: any) => String(r.name) === "otp_method");
+  if (!hasOtpMethod) {
+    await rawClient.execute(
+      `ALTER TABLE users ADD COLUMN otp_method TEXT NOT NULL DEFAULT 'email';`
+    );
+  }
 
   await rawClient.execute(`
     CREATE TABLE IF NOT EXISTS roles (
