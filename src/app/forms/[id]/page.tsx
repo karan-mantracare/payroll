@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { useParams, useSearchParams } from "next/navigation";
 import { CheckCircle2, Loader2, Lock, Send } from "lucide-react";
+import { BrandLoader } from "@/components/BrandLoader";
 import FormLivePreview from "@/components/FormLivePreview";
 import type { FormQuestion } from "@/components/FormQuestionsSpreadsheet";
 import {
@@ -138,9 +139,11 @@ export default function PublicFormPage() {
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-slate-950">
-        <Loader2 className="w-6 h-6 animate-spin text-[#293381]" />
-      </div>
+      <BrandLoader
+        isLoading
+        message="Loading form..."
+        description="Please wait a moment..."
+      />
     );
   }
 

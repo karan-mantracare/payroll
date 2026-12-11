@@ -6,6 +6,7 @@ export const organizations = sqliteTable("organizations", {
   name: text("name").notNull(),
   displayName: text("display_name").notNull().default(""),
   slug: text("slug").notNull().unique(),
+  logoUrl: text("logo_url").notNull().default(""),
   createdAt: integer("created_at").notNull(),
 });
 
@@ -467,6 +468,68 @@ export const notifications = sqliteTable("notifications", {
   isRead: integer("is_read").notNull().default(0), // 0 = Unread, 1 = Read
   readAt: integer("read_at"),
   createdAt: integer("created_at").notNull(),
+});
+
+// 18. IT Assets (Individual Inventory Units)
+export const itAssets = sqliteTable("it_assets", {
+  id: text("id").primaryKey(),
+  organizationId: text("organization_id").notNull(),
+  assetCategory: text("asset_category").notNull().default("HARDWARE"), // HARDWARE | SOFTWARE
+  assetType: text("asset_type").notNull(),
+  assetTag: text("asset_tag").notNull(),
+  modelNo: text("model_no").notNull(),
+  tagsJson: text("tags_json").notNull().default("[]"),
+  brand: text("brand").notNull(),
+  purchasedOn: text("purchased_on").notNull(),
+  vendor: text("vendor").notNull(),
+  status: text("status").notNull().default("FREE"), // FREE | ASSIGNED | DAMAGED | DELETED
+  assignedEmployeeId: text("assigned_employee_id"),
+  assignedEmployeeName: text("assigned_employee_name"),
+  assignedAt: integer("assigned_at"),
+  notes: text("notes"),
+  createdBy: text("created_by").notNull(),
+  createdAt: integer("created_at").notNull(),
+  updatedAt: integer("updated_at").notNull(),
+  deletedBy: text("deleted_by"),
+  deletedAt: integer("deleted_at"),
+});
+
+// 19. IT Asset Logs (Procurement, Assignment, Restock, Damage, Deletion History)
+export const itAssetLogs = sqliteTable("it_asset_logs", {
+  id: text("id").primaryKey(),
+  organizationId: text("organization_id").notNull(),
+  assetId: text("asset_id"),
+  assetType: text("asset_type").notNull(),
+  assetTag: text("asset_tag"),
+  modelNo: text("model_no"),
+  action: text("action").notNull(), // PROCURED | RESTOCKED | ASSIGNED | RETURNED | CHANGED | DAMAGED | REPAIRED | DELETED
+  employeeId: text("employee_id"),
+  employeeName: text("employee_name"),
+  performedBy: text("performed_by").notNull(),
+  details: text("details").notNull(),
+  createdAt: integer("created_at").notNull(),
+});
+
+// 20. IT Asset Requests (New Asset, Change of Asset, Collection of Asset)
+export const itAssetRequests = sqliteTable("it_asset_requests", {
+  id: text("id").primaryKey(),
+  organizationId: text("organization_id").notNull(),
+  requestType: text("request_type").notNull(), // NEW_ASSET | CHANGE_ASSET | COLLECTION
+  assetType: text("asset_type").notNull(),
+  modelNo: text("model_no"),
+  employeeId: text("employee_id").notNull(),
+  employeeName: text("employee_name").notNull(),
+  currentAssetId: text("current_asset_id"),
+  currentAssetLabel: text("current_asset_label"),
+  reason: text("reason").notNull(),
+  priority: text("priority").notNull().default("MEDIUM"), // LOW | MEDIUM | HIGH | URGENT
+  status: text("status").notNull().default("PENDING"), // PENDING | APPROVED | FULFILLED | REJECTED
+  requestedBy: text("requested_by").notNull(),
+  resolvedBy: text("resolved_by"),
+  resolvedAt: integer("resolved_at"),
+  resolutionNotes: text("resolution_notes"),
+  createdAt: integer("created_at").notNull(),
+  updatedAt: integer("updated_at").notNull(),
 });
 
 

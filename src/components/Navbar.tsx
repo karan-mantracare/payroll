@@ -3,6 +3,7 @@
 import { NotificationBell } from "@/components/NotificationBell";
 
 import React, { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { useAuth } from "./AuthGate";
 import { PortalSwitcher } from "./PortalSwitcher";
 import { BrandLogo } from "./BrandLogo";
@@ -28,16 +29,24 @@ export function Navbar({ portal, onToggleMobileMenu, isMobileMenuOpen }: NavbarP
   const [selectedCompanyId, setSelectedCompanyId] = useState<string>("");
   const [companyMenuOpen, setCompanyMenuOpen] = useState(false);
   const companyMenuRef = useRef<HTMLDivElement>(null);
+  const [userMenuOpen, setUserMenuOpen] = useState(false);
+  const userMenuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (!companyMenuOpen) return;
+    if (!companyMenuOpen && !userMenuOpen) return;
     const handleClickOutside = (e: MouseEvent) => {
       if (companyMenuRef.current && !companyMenuRef.current.contains(e.target as Node)) {
         setCompanyMenuOpen(false);
       }
+      if (userMenuRef.current && !userMenuRef.current.contains(e.target as Node)) {
+        setUserMenuOpen(false);
+      }
     };
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setCompanyMenuOpen(false);
+      if (e.key === "Escape") {
+        setCompanyMenuOpen(false);
+        setUserMenuOpen(false);
+      }
     };
     document.addEventListener("mousedown", handleClickOutside);
     document.addEventListener("keydown", handleKeyDown);
@@ -45,7 +54,7 @@ export function Navbar({ portal, onToggleMobileMenu, isMobileMenuOpen }: NavbarP
       document.removeEventListener("mousedown", handleClickOutside);
       document.removeEventListener("keydown", handleKeyDown);
     };
-  }, [companyMenuOpen]);
+  }, [companyMenuOpen, userMenuOpen]);
 
   useEffect(() => {
     const isDarkMode = document.documentElement.classList.contains("dark");
@@ -87,10 +96,16 @@ export function Navbar({ portal, onToggleMobileMenu, isMobileMenuOpen }: NavbarP
   }, []);
 
   const handleCompanyChange = (companyId: string) => {
+    if (companyId === selectedCompanyId) return;
+    const target = companies.find((c) => c.id === companyId);
+    const label = target?.displayName?.trim() || target?.name || "";
     setSelectedCompanyId(companyId);
+
     if (typeof window !== "undefined") {
       window.localStorage.setItem("payroll_selected_company_id", companyId);
-      window.dispatchEvent(new CustomEvent("payroll:company-changed", { detail: { companyId } }));
+      window.dispatchEvent(
+        new CustomEvent("payroll:company-changed", { detail: { companyId, label } })
+      );
     }
   };
 
@@ -134,9 +149,6 @@ export function Navbar({ portal, onToggleMobileMenu, isMobileMenuOpen }: NavbarP
       </div>
 
       <div className="flex items-center gap-2 sm:gap-4">
-        {/* Portal Switcher */}
-        <PortalSwitcher />
-
         {/* Company Dropdown (fetched from Org Settings) */}
         {companies.length > 0 && (() => {
           const activeCompany =
@@ -222,6 +234,9 @@ export function Navbar({ portal, onToggleMobileMenu, isMobileMenuOpen }: NavbarP
           );
         })()}
 
+        {/* Portal Switcher (Icon only, next to Theme Toggle) */}
+        <PortalSwitcher />
+
         {/* Theme Toggle (Light / Dark) */}
         <button
           onClick={toggleTheme}
@@ -235,41 +250,73 @@ export function Navbar({ portal, onToggleMobileMenu, isMobileMenuOpen }: NavbarP
         {/* Notifications Bell (Next to Mode Selection) */}
         <NotificationBell portal={portal} />
 
-        {/* User Profile & Role Info */}
-        <div className="flex items-center gap-3 pl-2 border-l border-slate-200 dark:border-slate-800">
-          <div className="text-right hidden md:block">
-            <div className="text-sm font-semibold text-[#293381] dark:text-white flex items-center justify-end gap-1.5">
-              {user?.name}
-              {user?.isSuperAdmin && (
-                <span title="Super Administrator">
-                  <ShieldCheck className="w-3.5 h-3.5 text-amber-500" />
-                </span>
-              )}
-            </div>
-            <div className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center justify-end gap-1">
-              <span className="font-mono text-[#293381] dark:text-[#36B4FF] font-medium">
-                {user?.employeeId || "EMP"}
-              </span>
-              <span>•</span>
-              <span className="truncate max-w-[130px] font-medium">
-                {Array.isArray(user?.roles) ? user.roles.join(", ") : ""}
-              </span>
-            </div>
-          </div>
-
-          <div className="w-8 h-8 rounded-full bg-[#293381] text-white flex items-center justify-center font-bold text-xs shadow-sm">
-            {user?.name ? user.name.charAt(0) : <User className="w-4 h-4" />}
-          </div>
-
-          {/* Logout Button */}
+        {/* User Avatar Dropdown (Name, Role, Profile & Logout) */}
+        <div
+          ref={userMenuRef}
+          className="relative pl-2 border-l border-slate-200 dark:border-slate-800"
+        >
           <button
-            onClick={logout}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition focus:outline-none focus:ring-2 focus:ring-rose-400"
-            title="Sign Out"
-            aria-label="Sign Out"
+            type="button"
+            onClick={() => setUserMenuOpen((prev) => !prev)}
+            className="w-8 h-8 rounded-full bg-[#293381] hover:bg-[#1F2664] text-white flex items-center justify-center font-bold text-xs shadow-sm transition focus:outline-none focus:ring-2 focus:ring-[#36B4FF] focus:ring-offset-1"
+            title={user?.name || "Account Menu"}
+            aria-label="Open account menu"
+            aria-expanded={userMenuOpen}
           >
-            <LogOut className="w-4 h-4" />
+            {user?.name ? user.name.charAt(0).toUpperCase() : <User className="w-4 h-4" />}
           </button>
+
+          {userMenuOpen && (
+            <div className="absolute right-0 mt-2 w-64 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-xl py-1.5 z-50">
+              {/* User Name & Role */}
+              <div className="px-3.5 py-2.5 border-b border-slate-100 dark:border-slate-800">
+                <div className="text-sm font-semibold text-[#293381] dark:text-white flex items-center gap-1.5">
+                  <span className="truncate">{user?.name || "User"}</span>
+                  {user?.isSuperAdmin && (
+                    <span title="Super Administrator">
+                      <ShieldCheck className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                    </span>
+                  )}
+                </div>
+                <div className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-1 mt-0.5">
+                  <span className="font-mono text-[#293381] dark:text-[#36B4FF] font-medium shrink-0">
+                    {user?.employeeId || "EMP"}
+                  </span>
+                  <span>•</span>
+                  <span className="truncate font-medium">
+                    {Array.isArray(user?.roles) ? user.roles.join(", ") : ""}
+                  </span>
+                </div>
+              </div>
+
+              {/* Profile Link */}
+              <div className="py-1">
+                <Link
+                  href="/dash/profile"
+                  onClick={() => setUserMenuOpen(false)}
+                  className="w-full px-3.5 py-2 text-left text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-[#EBF7FF]/70 dark:hover:bg-slate-800 flex items-center gap-2.5 transition"
+                >
+                  <User className="w-4 h-4 text-[#293381] dark:text-[#36B4FF]" />
+                  Profile
+                </Link>
+              </div>
+
+              {/* Sign Out */}
+              <div className="pt-1 border-t border-slate-100 dark:border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setUserMenuOpen(false);
+                    logout();
+                  }}
+                  className="w-full px-3.5 py-2 text-left text-xs font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 flex items-center gap-2.5 transition"
+                >
+                  <LogOut className="w-4 h-4" />
+                  Sign Out
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       </div>
     </header>

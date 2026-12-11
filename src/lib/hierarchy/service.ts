@@ -567,7 +567,8 @@ export async function changeReportingManager(
     session.roles.includes("SUPER_ADMIN") ||
     session.roles.includes("ADMIN") ||
     session.roles.includes("HR_MANAGER") ||
-    session.effectivePermissions.includes("hierarchy.manage");
+    session.effectivePermissions.includes("hierarchy.manage") ||
+    session.effectivePermissions.includes("portal.admin.access");
 
   if (!hasManagePerm) {
     throw new Error("UNAUTHORIZED: Insufficient permissions to change employee reporting manager.");

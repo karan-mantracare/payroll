@@ -1,6 +1,8 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { HorizontalScrollTable } from "@/components/HorizontalScrollTable";
+import { showBrandLoader, hideBrandLoader } from "@/components/GlobalBrandLoader";
 import {
   Building2,
   CheckCircle2,
@@ -153,16 +155,55 @@ export default function AdminFormsPage() {
         const oData = await orgsRes.json();
         const orgList = Array.isArray(oData.organizations) ? oData.organizations : [];
         setOrganizations(orgList);
-        if (orgList.length > 0 && !formOrgId) {
-          setFormOrgId(orgList[0].id);
+        if (orgList.length > 0) {
+          const savedOrg =
+            typeof window !== "undefined"
+              ? window.localStorage.getItem("payroll_selected_company_id")
+              : null;
+          const activeOrgId =
+            savedOrg && orgList.some((o: OrganizationItem) => o.id === savedOrg)
+              ? savedOrg
+              : orgList[0].id;
+          if (selectedOrgFilter === "ALL") {
+            setSelectedOrgFilter(activeOrgId);
+          }
+          if (!formOrgId) {
+            setFormOrgId(activeOrgId);
+          }
         }
       }
     } catch {
       // handled silently
     } finally {
       setLoading(false);
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent("payroll:company-loaded"));
+      }
     }
   }, [selectedOrgFilter, formOrgId]);
+
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      const savedOrg = window.localStorage.getItem("payroll_selected_company_id");
+      if (savedOrg) {
+        setSelectedOrgFilter(savedOrg);
+        setFormOrgId(savedOrg);
+      }
+      const handleCompanyChanged = (e: Event) => {
+        const companyId = (e as CustomEvent<{ companyId?: string }>).detail?.companyId;
+        if (companyId) {
+          setLoading(true);
+          window.dispatchEvent(new CustomEvent("payroll:company-loading"));
+          setSelectedOrgFilter(companyId);
+          setFormOrgId(companyId);
+        }
+      };
+      window.addEventListener("payroll:company-changed", handleCompanyChanged);
+      return () => {
+        window.removeEventListener("payroll:company-changed", handleCompanyChanged);
+      };
+    }
+  }, []);
 
   useEffect(() => {
     void loadData();
@@ -413,6 +454,7 @@ export default function AdminFormsPage() {
 
   const handleDownloadPersonalPdf = async (formId: string, entryId: string, name: string) => {
     setExportingPdf(true);
+    showBrandLoader("Generating report...", "Preparing PDF document...");
     try {
       const res = await fetch(`/payroll/api/forms/${formId}/entries/${entryId}/pdf`, {
         method: "POST",
@@ -427,6 +469,7 @@ export default function AdminFormsPage() {
       URL.revokeObjectURL(url);
     } finally {
       setExportingPdf(false);
+      hideBrandLoader();
     }
   };
 
@@ -563,19 +606,6 @@ export default function AdminFormsPage() {
         </div>
 
         <div className="flex items-center gap-3 self-start sm:self-auto">
-          <select
-            value={selectedOrgFilter}
-            onChange={(e) => setSelectedOrgFilter(e.target.value)}
-            className="px-3 py-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#36B4FF]"
-          >
-            <option value="ALL">All Organizations</option>
-            {organizations.map((o) => (
-              <option key={o.id} value={o.id}>
-                {o.name}
-              </option>
-            ))}
-          </select>
-
           <button
             type="button"
             onClick={() => {
@@ -667,7 +697,7 @@ export default function AdminFormsPage() {
               No entries submitted for this form yet.
             </div>
           ) : (
-            <div className="overflow-x-auto">
+            <HorizontalScrollTable className="overflow-x-auto">
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
                   <tr className="bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800 text-[11px] font-bold uppercase tracking-wider text-slate-500">
@@ -722,12 +752,12 @@ export default function AdminFormsPage() {
                   ))}
                 </tbody>
               </table>
-            </div>
+            </HorizontalScrollTable>
           )}
         </div>
       ) : (
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-sm overflow-hidden">
-          <div className="overflow-x-auto">
+          <HorizontalScrollTable className="overflow-x-auto">
             <table className="w-full text-left border-collapse text-xs">
               <thead>
                 <tr className="bg-[#1E293B] dark:bg-slate-950 text-[11px] font-bold uppercase tracking-wider">
@@ -852,7 +882,7 @@ export default function AdminFormsPage() {
                 )}
               </tbody>
             </table>
-          </div>
+          </HorizontalScrollTable>
         </div>
       )}
 
@@ -1035,17 +1065,9 @@ export default function AdminFormsPage() {
                     <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                       Organization
                     </label>
-                    <select
-                      value={formOrgId}
-                      onChange={(e) => setFormOrgId(e.target.value)}
-                      className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-sm text-slate-900 dark:text-white"
-                    >
-                      {organizations.map((o) => (
-                        <option key={o.id} value={o.id}>
-                          {o.name}
-                        </option>
-                      ))}
-                    </select>
+                    <div className="w-full px-3 py-2 bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-lg text-sm font-medium text-slate-700 dark:text-slate-200">
+                      {orgNameMap.get(formOrgId) || formOrgId}
+                    </div>
                   </div>
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">

@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { HorizontalScrollTable } from "@/components/HorizontalScrollTable";
 import { ArrowRightLeft, GitFork, Loader2, LogOut, CheckCircle2, XCircle, Plus } from "lucide-react";
 import AddEmployeeModal from "@/components/AddEmployeeModal";
 
@@ -218,7 +219,7 @@ export default function AdminLifecyclePage() {
             No lifecycle requests match the selected filter.
           </div>
         ) : (
-          <div className="overflow-x-auto">
+          <HorizontalScrollTable className="overflow-x-auto">
             <table className="w-full text-left border-collapse text-xs">
               <thead>
                 <tr className="bg-slate-50/80 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800 text-[11px] font-bold uppercase tracking-wider text-slate-500">
@@ -295,7 +296,7 @@ export default function AdminLifecyclePage() {
                 ))}
               </tbody>
             </table>
-          </div>
+          </HorizontalScrollTable>
         )}
       </div>
 

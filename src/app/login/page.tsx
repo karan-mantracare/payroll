@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useRef } from "react";
 import { BrandLogo } from "@/components/BrandLogo";
+import { BrandLoader } from "@/components/BrandLoader";
 import { useAuth } from "@/components/AuthGate";
 import {
   Mail,
@@ -364,6 +365,15 @@ export default function LoginPage() {
 
   return (
     <div className="min-h-screen bg-[#F8FAFC] dark:bg-slate-950 flex flex-col justify-center py-12 sm:px-6 lg:px-8 selection:bg-[#36B4FF]/20 selection:text-[#293381]">
+      <BrandLoader
+        isLoading={isSubmitting}
+        message={
+          loginState === "verifying_otp"
+            ? "Verifying security code..."
+            : "Verifying credentials..."
+        }
+        description="Please wait a moment..."
+      />
       <div className="sm:mx-auto sm:w-full sm:max-w-md text-center">
         <div className="flex justify-center mb-4">
           <BrandLogo size="lg" />

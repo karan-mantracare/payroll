@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useRef } from "react";
+import { HorizontalScrollTable } from "@/components/HorizontalScrollTable";
 import { Plus, Trash2, Clipboard, Table as TableIcon, FileText, Eraser } from "lucide-react";
 
 export interface ColumnDef {
@@ -358,7 +359,7 @@ export default function AttendanceSpreadsheetGrid({
           className="border border-slate-200 dark:border-slate-700 rounded-lg overflow-hidden bg-white dark:bg-slate-900 shadow-xs"
         >
           {/* Scrollable spreadsheet container */}
-          <div className="max-h-64 overflow-y-auto overflow-x-auto select-none">
+          <HorizontalScrollTable className="max-h-64 overflow-y-auto overflow-x-auto select-none">
             <table className="w-full border-collapse text-left text-xs">
               <thead className="bg-slate-100 dark:bg-slate-800 sticky top-0 z-10 border-b border-slate-200 dark:border-slate-700">
                 <tr>
@@ -424,7 +425,7 @@ export default function AttendanceSpreadsheetGrid({
                 ))}
               </tbody>
             </table>
-          </div>
+          </HorizontalScrollTable>
 
           {/* Footer note */}
           <div className="px-3 py-1.5 bg-slate-50 dark:bg-slate-800/80 border-t border-slate-200 dark:border-slate-700 flex items-center justify-between text-[11px] text-slate-400">

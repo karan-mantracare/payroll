@@ -59,7 +59,9 @@ export const CreateEmployeeSchema = z.object({
 });
 
 export const UpdateEmployeeSchema = z.object({
+  employeeCode: z.string().min(2).optional(),
   name: z.string().min(2).optional(),
+  email: z.string().email().optional(),
   departmentId: z.string().min(1).optional(),
   locationId: z.string().min(1).optional(),
   teamId: z.string().optional().nullable(),
@@ -435,7 +437,8 @@ export async function updateEmployee(
     !session.isSuperAdmin &&
     !session.roles.includes("ADMIN") &&
     !session.roles.includes("HR_MANAGER") &&
-    !session.effectivePermissions.includes("employee.edit")
+    !session.effectivePermissions.includes("employee.edit") &&
+    !session.effectivePermissions.includes("portal.admin.access")
   ) {
     throw new Error("Unauthorized: Insufficient permissions to edit employee details.");
   }
@@ -451,6 +454,7 @@ export async function updateEmployee(
       concurrencyVersion: employees.concurrencyVersion,
       updatedAt: employees.updatedAt,
       name: users.name,
+      email: users.email,
       jobTitle: employees.jobTitle,
       departmentId: employees.departmentId,
       locationId: employees.locationId,
@@ -482,18 +486,40 @@ export async function updateEmployee(
   const now = Math.max(Date.now(), existing.updatedAt + 1);
 
   await db.transaction(async (tx) => {
-    // 1. Update user name if changed
-    if (input.name && input.name !== existing.name) {
+    // 1. Update user name / work email if changed
+    const nextName = input.name && input.name !== existing.name ? input.name : undefined;
+    const nextEmail =
+      input.email && input.email.toLowerCase() !== existing.email.toLowerCase()
+        ? input.email.toLowerCase()
+        : undefined;
+    if (nextName || nextEmail) {
       await tx
         .update(users)
-        .set({ name: input.name, updatedAt: now })
+        .set({
+          ...(nextName ? { name: nextName } : {}),
+          ...(nextEmail ? { email: nextEmail } : {}),
+          updatedAt: now,
+        })
         .where(eq(users.id, existing.userId));
     }
 
     // 2. Update employee
+    const nextCode = input.employeeCode?.trim() || existing.employeeCode;
+    if (nextCode !== existing.employeeCode) {
+      const dupRows = await tx
+        .select({ id: employees.id })
+        .from(employees)
+        .where(eq(employees.employeeCode, nextCode))
+        .limit(1);
+      if (dupRows.length > 0 && dupRows[0].id !== existing.id) {
+        throw new Error(`Employee Code "${nextCode}" is already assigned to another employee.`);
+      }
+    }
+
     const res: any = await tx
       .update(employees)
       .set({
+        employeeCode: nextCode,
         departmentId: input.departmentId ?? existing.departmentId,
         locationId: input.locationId ?? existing.locationId,
         teamId: input.teamId !== undefined ? input.teamId : existing.teamId,
@@ -532,6 +558,7 @@ export async function updateEmployee(
     targetEntity: "employees",
     targetId: existing.id,
     changes: {
+      employeeCode: { from: existing.employeeCode, to: input.employeeCode?.trim() || existing.employeeCode },
       jobTitle: { from: existing.jobTitle, to: input.jobTitle ?? existing.jobTitle },
       departmentId: { from: existing.departmentId, to: input.departmentId ?? existing.departmentId },
       managerId: { from: existing.managerId, to: input.managerId ?? existing.managerId },
@@ -560,7 +587,8 @@ export async function transitionEmployeeStatus(
     !session.isSuperAdmin &&
     !session.roles.includes("ADMIN") &&
     !session.roles.includes("HR_MANAGER") &&
-    !session.effectivePermissions.includes("employee.edit")
+    !session.effectivePermissions.includes("employee.edit") &&
+    !session.effectivePermissions.includes("portal.admin.access")
   ) {
     throw new Error("Unauthorized: Insufficient permissions to change employment status.");
   }

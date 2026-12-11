@@ -2,86 +2,38 @@
 
 import React, { useEffect, useState } from "react";
 import { useAuth } from "@/components/AuthGate";
-import Link from "next/link";
+import { QuickLinksGrid, QuickLinkItem } from "@/components/QuickLinksGrid";
 import {
   Users,
   ShieldCheck,
   Building,
   CreditCard,
   CalendarCheck,
-  ArrowRight,
   TrendingUp,
   Clock,
   CalendarDays,
   CheckSquare,
   BarChart3,
+  FileText,
+  UserCheck,
+  GraduationCap,
+  KeyRound,
+  Laptop,
 } from "lucide-react";
 
-interface AdminQuickLink {
-  name: string;
-  href: string;
-  tag: string;
-  icon: React.ComponentType<{ className?: string }>;
-  cardGradient: string;
-  iconBg: string;
-  iconColor: string;
-}
-
-const ADMIN_QUICK_LINKS: AdminQuickLink[] = [
-  {
-    name: "Employee Management",
-    href: "/admin/employees",
-    tag: "Directory & Profiles",
-    icon: Users,
-    cardGradient: "from-[#36B4FF]/40 via-[#293381]/25 to-transparent",
-    iconBg: "bg-blue-50/80 dark:bg-blue-950/30 border-blue-100 dark:border-blue-800/50",
-    iconColor: "text-[#293381] dark:text-[#36B4FF]",
-  },
-  {
-    name: "Shift Management",
-    href: "/admin/shifts",
-    tag: "Rosters & Schedules",
-    icon: Clock,
-    cardGradient: "from-cyan-400/35 via-sky-300/15 to-transparent",
-    iconBg: "bg-cyan-50/80 dark:bg-cyan-950/30 border-cyan-100 dark:border-cyan-800/50",
-    iconColor: "text-cyan-600 dark:text-cyan-400",
-  },
-  {
-    name: "Payroll Management",
-    href: "/admin/payroll",
-    tag: "Salary & Statutory",
-    icon: CreditCard,
-    cardGradient: "from-emerald-400/35 via-teal-300/15 to-transparent",
-    iconBg: "bg-emerald-50/80 dark:bg-emerald-950/30 border-emerald-100 dark:border-emerald-800/50",
-    iconColor: "text-emerald-600 dark:text-emerald-400",
-  },
-  {
-    name: "Leave & Holiday",
-    href: "/admin/leaves",
-    tag: "Policies & Calendar",
-    icon: CalendarDays,
-    cardGradient: "from-amber-400/35 via-orange-300/15 to-transparent",
-    iconBg: "bg-amber-50/80 dark:bg-amber-950/30 border-amber-100 dark:border-amber-800/50",
-    iconColor: "text-amber-600 dark:text-amber-400",
-  },
-  {
-    name: "Approvals & Requests",
-    href: "/admin/approvals",
-    tag: "Multi-tier Workflows",
-    icon: CheckSquare,
-    cardGradient: "from-rose-400/35 via-pink-300/15 to-transparent",
-    iconBg: "bg-rose-50/80 dark:bg-rose-950/30 border-rose-100 dark:border-rose-800/50",
-    iconColor: "text-rose-600 dark:text-rose-400",
-  },
-  {
-    name: "Reports & Analytics",
-    href: "/admin/reports",
-    tag: "Audits & Insights",
-    icon: BarChart3,
-    cardGradient: "from-indigo-400/35 via-purple-300/15 to-transparent",
-    iconBg: "bg-indigo-50/80 dark:bg-indigo-950/30 border-indigo-100 dark:border-indigo-800/50",
-    iconColor: "text-indigo-600 dark:text-indigo-400",
-  },
+const ADMIN_QUICK_LINKS: QuickLinkItem[] = [
+  { name: "Employees", href: "/admin/employees", icon: Users },
+  { name: "Attendance", href: "/admin/attendance", icon: CalendarCheck },
+  { name: "Shifts", href: "/admin/shifts", icon: Clock },
+  { name: "Payroll", href: "/admin/payroll", icon: CreditCard },
+  { name: "Leave & Holiday", href: "/admin/leaves", icon: CalendarDays },
+  { name: "Approvals", href: "/admin/approvals", icon: CheckSquare },
+  { name: "Lifecycle", href: "/admin/lifecycle", icon: UserCheck },
+  { name: "Training", href: "/admin/training", icon: GraduationCap },
+  { name: "Forms", href: "/admin/forms", icon: FileText },
+  { name: "Reports", href: "/admin/reports", icon: BarChart3 },
+  { name: "Access & Roles", href: "/admin/access", icon: KeyRound },
+  { name: "Asset Management", href: "/admin/it/management", icon: Laptop },
 ];
 
 export default function AdminDashboardPage() {
@@ -143,60 +95,12 @@ export default function AdminDashboardPage() {
       </div>
 
       {/* Quick Links Navigation Grid */}
-      <div className="space-y-3">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <span className="w-2.5 h-2.5 rounded-full bg-[#36B4FF]" />
-            <h2 className="text-sm font-bold uppercase tracking-wider text-[#293381] dark:text-slate-300">
-              Quick Links
-            </h2>
-          </div>
-          <span className="text-xs text-slate-400 hidden sm:inline">
-            Fast navigation to administrative modules
-          </span>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-4">
-          {ADMIN_QUICK_LINKS.map((link) => (
-            <Link
-              key={link.name}
-              href={link.href}
-              className="group relative bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-xl p-4 sm:p-5 shadow-card hover:border-[#36B4FF] hover:shadow-lg transition-all duration-300 flex flex-col justify-between min-h-[105px] sm:min-h-[110px] overflow-hidden"
-            >
-              {/* Top-Right Decorative Card Corner Color Gradient */}
-              <div
-                className={`absolute -top-6 -right-6 w-28 h-28 bg-gradient-to-bl ${link.cardGradient} rounded-full blur-xl pointer-events-none opacity-40 group-hover:opacity-75 group-hover:scale-125 transition-all duration-300`}
-              />
-
-              <div className="relative z-10">
-                <div className="flex items-center justify-between">
-                  {/* Icon container with Title next to it */}
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className="relative flex-shrink-0">
-                      <div
-                        className={`w-10 h-10 sm:w-11 sm:h-11 rounded-xl ${link.iconBg} border flex items-center justify-center group-hover:scale-105 transition-transform duration-200 shadow-sm`}
-                      >
-                        <link.icon className={`w-5 h-5 ${link.iconColor}`} />
-                      </div>
-                    </div>
-
-                    <h3 className="font-bold text-sm sm:text-base text-[#293381] dark:text-white group-hover:text-[#36B4FF] transition truncate">
-                      {link.name}
-                    </h3>
-                  </div>
-
-                  <ArrowRight className="w-4 h-4 text-slate-300 group-hover:text-[#293381] dark:group-hover:text-[#36B4FF] transition-transform group-hover:translate-x-1 flex-shrink-0 ml-2" />
-                </div>
-              </div>
-
-              <div className="relative z-10 mt-3 pt-2 sm:pt-2.5 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-[11px] font-medium text-slate-400 group-hover:text-[#293381] dark:group-hover:text-[#36B4FF] transition">
-                <span>{link.tag}</span>
-                <span className="font-semibold text-xs">Open →</span>
-              </div>
-            </Link>
-          ))}
-        </div>
-      </div>
+      <QuickLinksGrid
+        title="Quick Links"
+        subtitle="Fast navigation to administrative modules"
+        links={ADMIN_QUICK_LINKS}
+        columns={6}
+      />
     </div>
   );
 }

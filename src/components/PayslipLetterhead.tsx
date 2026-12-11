@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { Download, Globe, Loader2, Mail, MapPin, Printer, ShieldCheck, X } from "lucide-react";
+import { BrandLoader } from "@/components/BrandLoader";
 
 export async function downloadLetterheadPdf(
   payload: Record<string, unknown>,
@@ -34,6 +35,10 @@ interface PayslipLetterheadModalProps {
   title: string;
   subtitle: string;
   documentTag?: string;
+  organizationId?: string;
+  logoUrl?: string;
+  organizationName?: string;
+  organizationAddress?: string;
   onClose: () => void;
   onDownloadPdf?: () => void | Promise<void>;
   onDownloadFallback?: () => void;
@@ -46,6 +51,10 @@ export function PayslipLetterheadModal({
   title,
   subtitle,
   documentTag = "OFFICIAL SALARY STATEMENT",
+  organizationId,
+  logoUrl: propLogoUrl,
+  organizationName: propOrgName,
+  organizationAddress: propOrgAddress,
   onClose,
   onDownloadPdf,
   isDownloading = false,
@@ -53,10 +62,44 @@ export function PayslipLetterheadModal({
   children,
 }: PayslipLetterheadModalProps) {
   const [mounted, setMounted] = useState(false);
+  const [orgMeta, setOrgMeta] = useState<{
+    name?: string;
+    logoUrl?: string;
+    mainLocationAddress?: string;
+  }>({});
 
   useEffect(() => {
     setMounted(true);
-  }, []);
+    let cancelled = false;
+    async function loadOrgBranding() {
+      try {
+        const res = await fetch("/payroll/api/organizations", { cache: "no-store" });
+        if (!res.ok) return;
+        const data = await res.json();
+        const orgs: any[] = Array.isArray(data.organizations) ? data.organizations : [];
+        if (cancelled || orgs.length === 0) return;
+        const targetId =
+          organizationId ||
+          (typeof window !== "undefined"
+            ? window.localStorage.getItem("payroll_selected_company_id")
+            : null);
+        const active = orgs.find((o) => o.id === targetId) || orgs[0];
+        if (active) {
+          setOrgMeta({
+            name: active.name,
+            logoUrl: active.logoUrl,
+            mainLocationAddress: active.mainLocationAddress,
+          });
+        }
+      } catch {
+        // Fallback to defaults silently
+      }
+    }
+    void loadOrgBranding();
+    return () => {
+      cancelled = true;
+    };
+  }, [organizationId]);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -85,6 +128,11 @@ export function PayslipLetterheadModal({
       }}
       className="fixed inset-0 z-50 bg-slate-900/65 backdrop-blur-sm flex items-start sm:items-center justify-center p-3 sm:p-5 overflow-y-auto"
     >
+      <BrandLoader
+        isLoading={isDownloading}
+        message="Generating salary slips..."
+        description="Preparing PDF document..."
+      />
       <style>{`
         @media print {
           @page {
@@ -158,14 +206,14 @@ export function PayslipLetterheadModal({
             <div className="flex items-start justify-between gap-4">
               <div className="space-y-1.5">
                 <img
-                  src="/payroll/mantracare-logo.png"
-                  alt="MantraCare"
+                  src={propLogoUrl || orgMeta.logoUrl || "/payroll/mantracare-logo.png"}
+                  alt={propOrgName || orgMeta.name || "MantraCare"}
                   data-testid="letterhead-company-logo"
                   className="h-9 sm:h-10 w-auto object-contain"
                 />
                 <div className="space-y-0.5">
                   <p className="text-[11px] font-bold text-[#293381] tracking-wide uppercase">
-                    Mantra Care Health Pvt. Ltd.
+                    {propOrgName || orgMeta.name || "Mantra Care Health Pvt. Ltd."}
                   </p>
                   <p className="text-[10px] font-mono text-slate-500">
                     CIN: U85110DL2021PTC386439 &nbsp;|&nbsp; PAN: AAOCM9569M
@@ -206,7 +254,7 @@ export function PayslipLetterheadModal({
 
             <div className="text-right shrink-0">
               <div className="text-[11px] font-bold text-[#293381]">
-                Mantra Care Health Pvt. Ltd.
+                {propOrgName || orgMeta.name || "Mantra Care Health Pvt. Ltd."}
               </div>
               <div className="mt-1 pt-1 border-t border-slate-300 text-[10px] font-semibold text-slate-500 tracking-wide uppercase">
                 Authorized Signatory
@@ -228,7 +276,7 @@ export function PayslipLetterheadModal({
             </div>
             <div className="inline-flex items-center gap-1 text-slate-600">
               <MapPin className="w-3 h-3 text-[#293381] shrink-0" />
-              <span>A1/10, 3rd Floor, Paschim Vihar, Delhi - 110063</span>
+              <span>{propOrgAddress || orgMeta.mainLocationAddress || "A1/10, 3rd Floor, Paschim Vihar, Delhi - 110063"}</span>
             </div>
             <div
               className="absolute left-0 bottom-0 h-1.5 w-36 bg-gradient-to-r from-[#36B4FF] to-[#293381]"

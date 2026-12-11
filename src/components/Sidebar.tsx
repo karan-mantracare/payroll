@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useAuth } from "./AuthGate";
@@ -27,9 +27,14 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   X,
-  Server,
   Calculator,
   FileText,
+  ChevronDown,
+  Monitor,
+  ClipboardList,
+  Laptop,
+  Boxes,
+  Receipt,
 } from "lucide-react";
 
 interface NavItem {
@@ -40,48 +45,129 @@ interface NavItem {
   badge?: string;
 }
 
-const ADMIN_NAV_ITEMS: NavItem[] = [
-  { name: "Dashboard", href: "/admin", icon: LayoutDashboard },
-  { name: "Employee Management", href: "/admin/employees", icon: Users },
-  { name: "Employee Lifecycle", href: "/admin/lifecycle", icon: GitFork },
-  { name: "Attendance Management", href: "/admin/attendance", icon: CalendarCheck2 },
-  { name: "Shift Management", href: "/admin/shifts", icon: Clock },
-  { name: "Leave & Holidays", href: "/admin/leaves", icon: CalendarDays },
-  { name: "Training Management", href: "/admin/training", icon: GraduationCap },
-  { name: "Payroll Management", href: "/admin/payroll", icon: CreditCard, badge: "Confidential" },
-  { name: "Calculation Rules", href: "/admin/calculation-rules", icon: Calculator },
-  { name: "Approvals & Requests", href: "/admin/approvals", icon: CheckSquare },
-  { name: "Notifications", href: "/admin/notifications", icon: Bell },
-  { name: "Reports & Analytics", href: "/admin/reports", icon: BarChart3 },
-  { name: "Org Settings", href: "/admin/settings", icon: Sliders },
-  { name: "Forms", href: "/admin/forms", icon: FileText },
-  { name: "Access & Admin", href: "/admin/access", icon: ShieldAlert },
-];
+interface NavCategory {
+  id: string;
+  label: string;
+  items: NavItem[];
+}
 
-const DASH_NAV_ITEMS: NavItem[] = [
-  { name: "My Dashboard", href: "/dash", icon: LayoutDashboard },
-  { name: "My Profile", href: "/dash/profile", icon: User },
-  { name: "My Attendance", href: "/dash/attendance", icon: CalendarCheck2 },
-  { name: "My Shifts", href: "/dash/shifts", icon: Clock },
-  { name: "My Leaves", href: "/dash/leaves", icon: CalendarDays },
-  { name: "My Payroll", href: "/dash/payroll", icon: CreditCard },
-  { name: "Onboarding & JML", href: "/dash/onboarding", icon: GitFork },
-  { name: "My Training", href: "/dash/training", icon: GraduationCap },
-  { name: "My Requests", href: "/dash/requests", icon: Inbox },
-  { name: "Notifications", href: "/dash/notifications", icon: Bell },
+const ADMIN_DASHBOARD_ITEM: NavItem = {
+  name: "Dashboard",
+  href: "/admin",
+  icon: LayoutDashboard,
+};
+
+const ADMIN_CATEGORIES: NavCategory[] = [
   {
-    name: "My Team",
-    href: "/dash/team",
-    icon: Users2,
-    permission: "dash.team.view",
-    badge: "Manager",
+    id: "people_hr",
+    label: "People & HR",
+    items: [
+      { name: "Employee Management", href: "/admin/employees", icon: Users },
+      { name: "Employee Lifecycle", href: "/admin/lifecycle", icon: GitFork },
+      { name: "Training Management", href: "/admin/training", icon: GraduationCap },
+    ],
   },
   {
-    name: "Team Approvals",
-    href: "/dash/approvals",
-    icon: CheckSquare,
-    permission: "dash.team_approvals.manage",
-    badge: "Manager",
+    id: "time_attendance",
+    label: "Time & Attendance",
+    items: [
+      { name: "Attendance Management", href: "/admin/attendance", icon: CalendarCheck2 },
+      { name: "Shift Management", href: "/admin/shifts", icon: Clock },
+      { name: "Leave & Holidays", href: "/admin/leaves", icon: CalendarDays },
+    ],
+  },
+  {
+    id: "payroll_finance",
+    label: "Payroll & Finance",
+    items: [
+      { name: "Payroll Management", href: "/admin/payroll", icon: CreditCard, badge: "Confidential" },
+      { name: "Calculation Rules", href: "/admin/calculation-rules", icon: Calculator },
+    ],
+  },
+  {
+    id: "operations_analytics",
+    label: "Operations & Analytics",
+    items: [
+      { name: "Approvals & Requests", href: "/admin/approvals", icon: CheckSquare },
+      { name: "Notifications", href: "/admin/notifications", icon: Bell },
+      { name: "Reports & Analytics", href: "/admin/reports", icon: BarChart3 },
+    ],
+  },
+  {
+    id: "it",
+    label: "IT",
+    items: [
+      { name: "Asset Requests", href: "/admin/it/requests", icon: ClipboardList },
+      { name: "Asset Management", href: "/admin/it/management", icon: Laptop },
+      { name: "Asset Inventory", href: "/admin/it/inventory", icon: Boxes },
+    ],
+  },
+  {
+    id: "org_system",
+    label: "Organization & System",
+    items: [
+      { name: "Org Settings", href: "/admin/settings", icon: Sliders },
+      { name: "Forms", href: "/admin/forms", icon: FileText },
+      { name: "Access & Admin", href: "/admin/access", icon: ShieldAlert },
+    ],
+  },
+];
+
+const DASH_DASHBOARD_ITEM: NavItem = {
+  name: "My Dashboard",
+  href: "/dash",
+  icon: LayoutDashboard,
+};
+
+const DASH_CATEGORIES: NavCategory[] = [
+  {
+    id: "my_workspace",
+    label: "My Workspace",
+    items: [
+      { name: "My Profile", href: "/dash/profile", icon: User },
+      { name: "Onboarding & JML", href: "/dash/onboarding", icon: GitFork },
+      { name: "My Training", href: "/dash/training", icon: GraduationCap },
+    ],
+  },
+  {
+    id: "time_pay",
+    label: "Time & Pay",
+    items: [
+      { name: "My Attendance", href: "/dash/attendance", icon: CalendarCheck2 },
+      { name: "My Shifts", href: "/dash/shifts", icon: Clock },
+      { name: "My Leaves", href: "/dash/leaves", icon: CalendarDays },
+      { name: "My Payroll", href: "/dash/payroll", icon: CreditCard },
+    ],
+  },
+  {
+    id: "requests_alerts",
+    label: "Requests & Alerts",
+    items: [
+      { name: "My Requests", href: "/dash/requests", icon: Inbox },
+      { name: "My Expenses", href: "/dash/expenses", icon: Receipt },
+      { name: "Assets History", href: "/dash/assets", icon: Laptop },
+      { name: "Notifications", href: "/dash/notifications", icon: Bell },
+    ],
+  },
+  {
+    id: "manager_tools",
+    label: "Manager Tools",
+    items: [
+      {
+        name: "My Team",
+        href: "/dash/team",
+        icon: Users2,
+        permission: "dash.team.view",
+        badge: "Manager",
+      },
+      {
+        name: "Team Approvals",
+        href: "/dash/approvals",
+        icon: CheckSquare,
+        permission: "dash.team_approvals.manage",
+        badge: "Manager",
+      },
+    ],
   },
 ];
 
@@ -96,16 +182,183 @@ export function Sidebar({ type, isOpen, onClose }: SidebarProps) {
   const { hasPermission } = useAuth();
   const { isCollapsed, toggleCollapsed } = useSidebar();
   const { unreadCount } = useNotifications();
+  const [pendingItRequests, setPendingItRequests] = useState(0);
+  const [pendingApprovals, setPendingApprovals] = useState(0);
+  const [openCategories, setOpenCategories] = useState<Record<string, boolean>>({});
 
-  const items = type === "admin" ? ADMIN_NAV_ITEMS : DASH_NAV_ITEMS;
+  const fetchPendingItRequests = useCallback(async () => {
+    if (type !== "admin") return;
+    try {
+      const orgId =
+        typeof window !== "undefined"
+          ? window.localStorage.getItem("payroll_selected_company_id") || ""
+          : "";
+      const params = new URLSearchParams({ countOnly: "1" });
+      if (orgId) params.set("organizationId", orgId);
 
-  // Filter items by permission
-  const visibleItems = items.filter((item) => {
-    if (item.permission && !hasPermission(item.permission)) {
-      return false;
-    }
-    return true;
-  });
+      const [itRes, expRes, profRes] = await Promise.all([
+        fetch(`/payroll/api/it/requests?${params.toString()}`),
+        fetch(`/payroll/api/expenses?${params.toString()}`),
+        fetch(`/payroll/api/profile/change-requests?scope=all`),
+      ]);
+
+      if (itRes.ok) {
+        const data = await itRes.json();
+        setPendingItRequests(Number(data.pendingCount ?? 0));
+      }
+      let totalApprovals = 0;
+      if (expRes.ok) {
+        const expData = await expRes.json();
+        totalApprovals += Number(expData.pendingCount ?? 0);
+      }
+      if (profRes.ok) {
+        const profData = await profRes.json();
+        if (Array.isArray(profData.requests)) {
+          totalApprovals += profData.requests.filter((r: any) => r.status === "PENDING").length;
+        }
+      }
+      setPendingApprovals(totalApprovals);
+    } catch {}
+  }, [type]);
+
+  useEffect(() => {
+    fetchPendingItRequests();
+    const onUpdated = () => fetchPendingItRequests();
+    window.addEventListener("payroll:it-requests-updated", onUpdated);
+    window.addEventListener("payroll:approvals-updated", onUpdated);
+    return () => {
+      window.removeEventListener("payroll:it-requests-updated", onUpdated);
+      window.removeEventListener("payroll:approvals-updated", onUpdated);
+    };
+  }, [fetchPendingItRequests, pathname]);
+
+  const toggleCategory = (catId: string) => {
+    setOpenCategories((prev) => ({ ...prev, [catId]: !prev[catId] }));
+  };
+
+  const dashboardItem = type === "admin" ? ADMIN_DASHBOARD_ITEM : DASH_DASHBOARD_ITEM;
+  const rawCategories = type === "admin" ? ADMIN_CATEGORIES : DASH_CATEGORIES;
+
+  const visibleCategories = rawCategories
+    .map((cat) => ({
+      ...cat,
+      items: cat.items.filter((item) => !item.permission || hasPermission(item.permission)),
+    }))
+    .filter((cat) => cat.items.length > 0);
+
+  const visibleItems: NavItem[] = [
+    dashboardItem,
+    ...visibleCategories.flatMap((c) => c.items),
+  ];
+
+  const renderExpandedItem = (item: NavItem, closeOnClick = false) => {
+    const isActive =
+      item.href === "/admin" || item.href === "/dash"
+        ? pathname === item.href
+        : pathname.startsWith(item.href);
+
+    const Icon = item.icon;
+    const isNotificationsItem = item.href.endsWith("/notifications");
+    const isItRequestsItem = item.href === "/admin/it/requests";
+    const isApprovalsItem = item.href === "/admin/approvals";
+    const hasUnreadNotifications = isNotificationsItem && unreadCount > 0;
+    const hasPendingItRequests = isItRequestsItem && pendingItRequests > 0;
+    const hasPendingApprovals = isApprovalsItem && pendingApprovals > 0;
+    const hasAlertBadge = hasUnreadNotifications || hasPendingItRequests || hasPendingApprovals;
+    const alertCount = hasUnreadNotifications
+      ? unreadCount
+      : hasPendingItRequests
+      ? pendingItRequests
+      : pendingApprovals;
+    const badgeText = hasAlertBadge
+      ? alertCount > 99
+        ? "99+"
+        : String(alertCount)
+      : item.badge;
+
+    return (
+      <Link
+        key={item.href}
+        href={item.href}
+        prefetch={false}
+        onClick={closeOnClick ? onClose : undefined}
+        data-testid={isNotificationsItem ? "sidebar-notifications-link" : undefined}
+        className={`flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold transition-all ${
+          isActive
+            ? "bg-[#293381] text-white shadow-sm shadow-[#293381]/20"
+            : "text-[#293381] dark:text-slate-300 hover:bg-[#EBF7FF] dark:hover:bg-slate-800/80 hover:text-[#293381]"
+        }`}
+      >
+        <div className="flex items-center gap-2.5 min-w-0">
+          <Icon
+            className={`w-4 h-4 shrink-0 ${
+              isActive ? "text-white" : "text-[#293381] dark:text-slate-300"
+            }`}
+          />
+          <span className="truncate">{item.name}</span>
+        </div>
+        {badgeText && (
+          <span
+            data-testid={isNotificationsItem ? "sidebar-notifications-unread-badge" : undefined}
+            className={`text-[9px] px-1.5 py-0.5 rounded font-mono font-bold shrink-0 ml-1.5 uppercase ${
+              hasAlertBadge
+                ? "bg-rose-500 text-white rounded-full min-w-[18px] text-center"
+                : isActive
+                  ? "bg-white/20 text-white"
+                  : "bg-[#36B4FF]/15 text-[#293381] dark:text-[#36B4FF] border border-[#36B4FF]/30"
+            }`}
+          >
+            {badgeText}
+          </span>
+        )}
+      </Link>
+    );
+  };
+
+  const renderCategorizedNav = (closeOnClick = false) => (
+    <div className="space-y-1.5">
+      {renderExpandedItem(dashboardItem, closeOnClick)}
+
+      <div className="pt-1 space-y-1">
+        {visibleCategories.map((cat) => {
+          const isOpenCat = Boolean(openCategories[cat.id]);
+          const hasUnreadInCat =
+            (unreadCount > 0 && cat.items.some((i) => i.href.endsWith("/notifications"))) ||
+            (pendingItRequests > 0 && cat.items.some((i) => i.href === "/admin/it/requests")) ||
+            (pendingApprovals > 0 && cat.items.some((i) => i.href === "/admin/approvals"));
+
+          return (
+            <div key={cat.id} className="space-y-0.5">
+              <button
+                type="button"
+                onClick={() => toggleCategory(cat.id)}
+                className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 hover:bg-slate-100/80 dark:hover:bg-slate-800/60 hover:text-[#293381] dark:hover:text-[#36B4FF] transition"
+                aria-expanded={isOpenCat}
+              >
+                <span className="flex items-center gap-2 truncate">
+                  <span className="truncate">{cat.label}</span>
+                  {hasUnreadInCat && !isOpenCat && (
+                    <span className="w-2 h-2 rounded-full bg-rose-500 shrink-0" />
+                  )}
+                </span>
+                <ChevronDown
+                  className={`w-3.5 h-3.5 shrink-0 text-slate-400 transition-transform duration-150 ${
+                    isOpenCat ? "rotate-180 text-[#293381] dark:text-[#36B4FF]" : ""
+                  }`}
+                />
+              </button>
+
+              {isOpenCat && (
+                <div className="pl-2 space-y-0.5 border-l border-slate-200 dark:border-slate-800 ml-3">
+                  {cat.items.map((item) => renderExpandedItem(item, closeOnClick))}
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
 
   // Desktop sidebar content
   const desktopSidebar = (
@@ -153,23 +406,32 @@ export function Sidebar({ type, isOpen, onClose }: SidebarProps) {
           isCollapsed ? "flex flex-col items-center" : ""
         }`}
       >
-        {visibleItems.map((item) => {
-          const isActive =
-            item.href === "/admin" || item.href === "/dash"
-              ? pathname === item.href
-              : pathname.startsWith(item.href);
+        {isCollapsed ? (
+          visibleItems.map((item) => {
+            const isActive =
+              item.href === "/admin" || item.href === "/dash"
+                ? pathname === item.href
+                : pathname.startsWith(item.href);
 
-          const Icon = item.icon;
-          const isNotificationsItem = item.href.endsWith("/notifications");
-          const hasUnreadNotifications = isNotificationsItem && unreadCount > 0;
-          const badgeText = hasUnreadNotifications
-            ? unreadCount > 99
-              ? "99+"
-              : String(unreadCount)
-            : item.badge;
+            const Icon = item.icon;
+            const isNotificationsItem = item.href.endsWith("/notifications");
+            const isItRequestsItem = item.href === "/admin/it/requests";
+            const isApprovalsItem = item.href === "/admin/approvals";
+            const hasUnreadNotifications = isNotificationsItem && unreadCount > 0;
+            const hasPendingItRequests = isItRequestsItem && pendingItRequests > 0;
+            const hasPendingApprovals = isApprovalsItem && pendingApprovals > 0;
+            const hasAlertBadge = hasUnreadNotifications || hasPendingItRequests || hasPendingApprovals;
+            const alertCount = hasUnreadNotifications
+              ? unreadCount
+              : hasPendingItRequests
+              ? pendingItRequests
+              : pendingApprovals;
+            const badgeText = hasAlertBadge
+              ? alertCount > 99
+                ? "99+"
+                : String(alertCount)
+              : item.badge;
 
-          if (isCollapsed) {
-            // Collapsed: Icon-only with accessible floating hover tooltip
             return (
               <div key={item.href} className="relative group flex items-center justify-center my-0.5">
                 <Link
@@ -187,7 +449,7 @@ export function Sidebar({ type, isOpen, onClose }: SidebarProps) {
                       isActive ? "text-white" : "text-[#293381] dark:text-slate-300"
                     }`}
                   />
-                  {hasUnreadNotifications && (
+                  {hasAlertBadge && (
                     <span
                       className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-rose-500 ring-2 ring-white dark:ring-slate-900"
                       aria-hidden="true"
@@ -212,80 +474,15 @@ export function Sidebar({ type, isOpen, onClose }: SidebarProps) {
                       {badgeText}
                     </span>
                   )}
-                  {/* Tooltip triangle caret */}
                   <div className="absolute top-1/2 -left-1 -translate-y-1/2 border-4 border-transparent border-r-[#293381]" />
                 </div>
               </div>
             );
-          }
-
-          // Expanded: Full menu item with label & compact badge
-          return (
-            <Link
-              key={item.href}
-              href={item.href}
-              prefetch={false}
-              data-testid={isNotificationsItem ? "sidebar-notifications-link" : undefined}
-              className={`flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold transition-all ${
-                isActive
-                  ? "bg-[#293381] text-white shadow-sm shadow-[#293381]/20"
-                  : "text-[#293381] dark:text-slate-300 hover:bg-[#EBF7FF] dark:hover:bg-slate-800/80 hover:text-[#293381]"
-              }`}
-            >
-              <div className="flex items-center gap-2.5 min-w-0">
-                <Icon
-                  className={`w-4 h-4 shrink-0 ${
-                    isActive ? "text-white" : "text-[#293381] dark:text-slate-300"
-                  }`}
-                />
-                <span className="truncate">{item.name}</span>
-              </div>
-              {badgeText && (
-                <span
-                  data-testid={isNotificationsItem ? "sidebar-notifications-unread-badge" : undefined}
-                  className={`text-[9px] px-1.5 py-0.5 rounded font-mono font-bold shrink-0 ml-1.5 uppercase ${
-                    hasUnreadNotifications
-                      ? "bg-rose-500 text-white rounded-full min-w-[18px] text-center"
-                      : isActive
-                        ? "bg-white/20 text-white"
-                        : "bg-[#36B4FF]/15 text-[#293381] dark:text-[#36B4FF] border border-[#36B4FF]/30"
-                  }`}
-                >
-                  {badgeText}
-                </span>
-              )}
-            </Link>
-          );
-        })}
+          })
+        ) : (
+          renderCategorizedNav(false)
+        )}
       </nav>
-
-      {/* Sidebar Footer */}
-      {isCollapsed ? (
-        <div className="pt-3 mt-auto border-t border-slate-100 dark:border-slate-800 flex justify-center shrink-0">
-          <div
-            className="w-8 h-8 rounded-lg bg-slate-50 dark:bg-slate-800 flex items-center justify-center text-slate-400 group relative"
-            title="Programs Mount: /payroll"
-          >
-            <Server className="w-4 h-4 text-[#293381]" />
-            <div
-              role="tooltip"
-              className="absolute left-full ml-3 px-2 py-1 bg-[#293381] text-white text-[11px] font-mono rounded-md shadow-lg whitespace-nowrap opacity-0 pointer-events-none group-hover:opacity-100 transition-opacity z-50"
-            >
-              /payroll
-            </div>
-          </div>
-        </div>
-      ) : (
-        <div className="p-3 bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 rounded-xl mt-auto shrink-0">
-          <div className="text-[11px] text-slate-500 dark:text-slate-400 font-mono flex items-center justify-between">
-            <span>Mount:</span>
-            <span className="text-[#293381] dark:text-[#36B4FF] font-bold">/payroll</span>
-          </div>
-          <div className="text-[10px] text-slate-400 dark:text-slate-500 mt-0.5 truncate">
-            MantraCare Ecosystem
-          </div>
-        </div>
-      )}
     </aside>
   );
 
@@ -319,68 +516,8 @@ export function Sidebar({ type, isOpen, onClose }: SidebarProps) {
         </div>
 
         <nav className="flex-1 min-h-0 overflow-y-auto space-y-1 pt-2 pr-0.5 custom-scrollbar">
-          {visibleItems.map((item) => {
-            const isActive =
-              item.href === "/admin" || item.href === "/dash"
-                ? pathname === item.href
-                : pathname.startsWith(item.href);
-
-            const Icon = item.icon;
-            const isNotificationsItem = item.href.endsWith("/notifications");
-            const hasUnreadNotifications = isNotificationsItem && unreadCount > 0;
-            const badgeText = hasUnreadNotifications
-              ? unreadCount > 99
-                ? "99+"
-                : String(unreadCount)
-              : item.badge;
-
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                prefetch={false}
-                onClick={onClose}
-                className={`flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-semibold transition ${
-                  isActive
-                    ? "bg-[#293381] text-white shadow-sm shadow-[#293381]/20"
-                    : "text-[#293381] dark:text-slate-300 hover:bg-[#EBF7FF] dark:hover:bg-slate-800/80 hover:text-[#293381]"
-                }`}
-              >
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <Icon
-                    className={`w-4 h-4 shrink-0 ${
-                      isActive ? "text-white" : "text-[#293381] dark:text-slate-300"
-                    }`}
-                  />
-                  <span className="truncate">{item.name}</span>
-                </div>
-                {badgeText && (
-                  <span
-                    className={`text-[9px] px-1.5 py-0.5 rounded font-mono font-bold shrink-0 ml-1.5 uppercase ${
-                      hasUnreadNotifications
-                        ? "bg-rose-500 text-white rounded-full min-w-[18px] text-center"
-                        : isActive
-                          ? "bg-white/20 text-white"
-                          : "bg-[#36B4FF]/15 text-[#293381] border border-[#36B4FF]/30"
-                    }`}
-                  >
-                    {badgeText}
-                  </span>
-                )}
-              </Link>
-            );
-          })}
+          {renderCategorizedNav(true)}
         </nav>
-
-        <div className="p-3 bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 rounded-xl mt-auto shrink-0">
-          <div className="text-[11px] text-slate-500 font-mono flex items-center justify-between">
-            <span>Mount:</span>
-            <span className="text-[#293381] font-bold">/payroll</span>
-          </div>
-          <div className="text-[10px] text-slate-400 mt-0.5">
-            MantraCare Ecosystem
-          </div>
-        </div>
       </div>
     </div>
   );

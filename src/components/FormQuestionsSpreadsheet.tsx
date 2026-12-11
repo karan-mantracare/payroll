@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import { createPortal } from "react-dom";
+import { HorizontalScrollTable } from "@/components/HorizontalScrollTable";
 import { Plus, Split, Trash2, Columns, Copy, Check, GripVertical, Eraser, AlertTriangle, HelpCircle, GitBranch, Repeat, X } from "lucide-react";
 import type { VisibilityLogic, VisibilityOperator, VisibilityRule } from "@/lib/forms/logic";
 
@@ -621,7 +622,7 @@ export default function FormQuestionsSpreadsheet({
             </span>
           </div>
         )}
-      <div className="border border-slate-300 dark:border-slate-700 rounded-xl overflow-auto max-h-[420px] bg-white dark:bg-slate-900 shadow-xs">
+      <HorizontalScrollTable className="border border-slate-300 dark:border-slate-700 rounded-xl overflow-auto max-h-[420px] bg-white dark:bg-slate-900 shadow-xs">
         <table className="border-collapse text-xs whitespace-nowrap w-max min-w-full">
           <thead className="sticky top-0 z-20 bg-slate-100 dark:bg-slate-800 border-b border-slate-300 dark:border-slate-700">
             <tr>
@@ -1129,7 +1130,7 @@ export default function FormQuestionsSpreadsheet({
             })}
           </tbody>
         </table>
-      </div>
+      </HorizontalScrollTable>
       <p className="text-[11px] text-slate-400">
         Tip: Copy rows/columns from Excel or Google Sheets and paste (`Ctrl+V` / `Cmd+V`) directly into any cell. Rows and option columns expand automatically.
       </p>

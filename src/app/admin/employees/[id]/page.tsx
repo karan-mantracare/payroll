@@ -2,6 +2,8 @@
 
 import React, { useEffect, useState, use } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { HorizontalScrollTable } from "@/components/HorizontalScrollTable";
 import {
   ArrowLeft,
   User,
@@ -34,6 +36,7 @@ import {
   Calculator,
 } from "lucide-react";
 import { useAuth } from "@/components/AuthGate";
+import { BrandLoader } from "@/components/BrandLoader";
 import DocumentVault from "@/components/DocumentVault";
 import SensitiveFinancialCard from "@/components/SensitiveFinancialCard";
 import LeavesAndOffsTab from "@/components/LeavesAndOffsTab";
@@ -60,6 +63,7 @@ export default function EmployeeDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = use(params);
+  const router = useRouter();
   const { user } = useAuth();
   const [employee, setEmployee] = useState<any | null>(null);
   const [loading, setLoading] = useState(true);
@@ -92,15 +96,22 @@ export default function EmployeeDetailPage({
 
   // Edit Modal State
   const [showEditModal, setShowEditModal] = useState(false);
+  const [editOpenSection, setEditOpenSection] = useState<"identity" | "employment" | "contacts" | null>("identity");
   const [updating, setUpdating] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
+  const [orgDepartments, setOrgDepartments] = useState<{ id: string; name: string }[]>([]);
+  const [orgLocations, setOrgLocations] = useState<{ id: string; name: string }[]>([]);
   const [editForm, setEditForm] = useState({
+    employeeCode: "",
     name: "",
+    email: "",
     jobTitle: "",
     departmentId: "",
     locationId: "",
     employmentType: "FULL_TIME",
     probationStatus: "CONFIRMED",
+    probationEndDate: "",
+    joinedDate: "",
     phone: "",
     personalEmail: "",
     dateOfBirth: "",
@@ -133,12 +144,16 @@ export default function EmployeeDetailPage({
 
       // Pre-fill edit form
       setEditForm({
+        employeeCode: json.data.employeeCode || "",
         name: json.data.name || "",
+        email: json.data.email || "",
         jobTitle: json.data.jobTitle || "",
         departmentId: json.data.departmentId || "",
         locationId: json.data.locationId || "",
         employmentType: json.data.employmentType || "FULL_TIME",
         probationStatus: json.data.probationStatus || "CONFIRMED",
+        probationEndDate: json.data.probationEndDate || "",
+        joinedDate: json.data.joinedDate || "",
         phone: json.data.phone || "",
         personalEmail: json.data.personalEmail || "",
         dateOfBirth: json.data.dateOfBirth || "",
@@ -146,6 +161,18 @@ export default function EmployeeDetailPage({
         emergencyContactName: json.data.emergencyContactName || "",
         emergencyContactPhone: json.data.emergencyContactPhone || "",
       });
+
+      if (json.data.organizationId) {
+        fetch(`/payroll/api/organizations/${json.data.organizationId}`)
+          .then((r) => (r.ok ? r.json() : null))
+          .then((orgJson) => {
+            if (orgJson) {
+              setOrgDepartments(Array.isArray(orgJson.departments) ? orgJson.departments : []);
+              setOrgLocations(Array.isArray(orgJson.locations) ? orgJson.locations : []);
+            }
+          })
+          .catch(() => {});
+      }
 
       setStatusForm({
         newStatus: json.data.status === "ACTIVE" ? "ON_LEAVE" : "ACTIVE",
@@ -290,6 +317,15 @@ export default function EmployeeDetailPage({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           ...editForm,
+          email: editForm.email?.trim() || undefined,
+          joinedDate: editForm.joinedDate?.trim() || undefined,
+          probationEndDate: editForm.probationEndDate?.trim() || null,
+          dateOfBirth: editForm.dateOfBirth?.trim() || null,
+          gender: editForm.gender?.trim() || null,
+          phone: editForm.phone?.trim() || null,
+          emergencyContactName: editForm.emergencyContactName?.trim() || null,
+          emergencyContactPhone: editForm.emergencyContactPhone?.trim() || null,
+          personalEmail: editForm.personalEmail?.trim() ? editForm.personalEmail.trim() : null,
           concurrencyVersion: employee.concurrencyVersion,
         }),
       });
@@ -300,6 +336,11 @@ export default function EmployeeDetailPage({
       }
 
       setShowEditModal(false);
+      const nextCode = editForm.employeeCode?.trim();
+      if (nextCode && id === employee.employeeCode && nextCode !== employee.employeeCode) {
+        router.replace(`/admin/employees/${encodeURIComponent(nextCode)}`);
+        return;
+      }
       await fetchEmployee();
     } catch (err: any) {
       setEditError(err.message);
@@ -436,10 +477,11 @@ export default function EmployeeDetailPage({
 
   if (loading) {
     return (
-      <div className="min-h-[400px] flex items-center justify-center flex-col gap-3">
-        <Loader2 className="w-8 h-8 animate-spin text-[#293381] dark:text-[#36B4FF]" />
-        <p className="text-xs text-slate-400">Loading employee master record...</p>
-      </div>
+      <BrandLoader
+        isLoading
+        message="Fetching employee details..."
+        description="Please wait a moment..."
+      />
     );
   }
 
@@ -524,7 +566,10 @@ export default function EmployeeDetailPage({
               <Network className="w-3.5 h-3.5" /> Change Manager
             </button>
             <button
-              onClick={() => setShowEditModal(true)}
+              onClick={() => {
+                setEditOpenSection("identity");
+                setShowEditModal(true);
+              }}
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700/60 text-slate-700 dark:text-slate-200 text-xs font-semibold transition"
             >
               <Edit className="w-3.5 h-3.5" /> Edit Profile
@@ -859,7 +904,7 @@ export default function EmployeeDetailPage({
             </h3>
 
             {hierarchyData?.history && hierarchyData.history.length > 0 ? (
-              <div className="overflow-x-auto">
+              <HorizontalScrollTable className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
                   <thead className="bg-slate-50 dark:bg-slate-800/60 text-slate-400 font-semibold uppercase tracking-wider border-b border-slate-200 dark:border-slate-700">
                     <tr>
@@ -900,7 +945,7 @@ export default function EmployeeDetailPage({
                     ))}
                   </tbody>
                 </table>
-              </div>
+              </HorizontalScrollTable>
             ) : (
               <div className="p-4 text-center text-xs text-slate-400">
                 No manager change events recorded in history yet.
@@ -912,7 +957,7 @@ export default function EmployeeDetailPage({
 
       {/* CHANGE REPORTING MANAGER MODAL */}
       {showManagerModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+        <div className="fixed inset-0 !mt-0 z-[100] bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl max-w-md w-full p-6 shadow-xl space-y-4">
             <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
               <h2 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
@@ -1026,8 +1071,8 @@ export default function EmployeeDetailPage({
 
       {/* EDIT PROFILE MODAL */}
       {showEditModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl max-w-lg w-full p-6 shadow-xl space-y-4 max-h-[90vh] overflow-y-auto">
+        <div className="fixed inset-0 !mt-0 z-[100] bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl max-w-2xl w-full p-6 shadow-xl space-y-4 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
               <h2 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
                 <Edit className="w-5 h-5 text-[#293381] dark:text-[#36B4FF]" />
@@ -1048,78 +1093,267 @@ export default function EmployeeDetailPage({
               </div>
             )}
 
-            <form onSubmit={handleEditSubmit} className="space-y-4 text-xs">
-              <div>
-                <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Full Name *</label>
-                <input
-                  type="text"
-                  required
-                  value={editForm.name}
-                  onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#36B4FF]"
-                />
-              </div>
-
-              <div>
-                <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Job Title *</label>
-                <input
-                  type="text"
-                  required
-                  value={editForm.jobTitle}
-                  onChange={(e) => setEditForm({ ...editForm, jobTitle: e.target.value })}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#36B4FF]"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Employment Type</label>
-                  <select
-                    value={editForm.employmentType}
-                    onChange={(e) => setEditForm({ ...editForm, employmentType: e.target.value })}
-                    className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#36B4FF]"
-                  >
-                    <option value="FULL_TIME">Full Time</option>
-                    <option value="PART_TIME">Part Time</option>
-                    <option value="CONTRACT">Contract</option>
-                    <option value="INTERN">Intern</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Probation Status</label>
-                  <select
-                    value={editForm.probationStatus}
-                    onChange={(e) => setEditForm({ ...editForm, probationStatus: e.target.value })}
-                    className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#36B4FF]"
-                  >
-                    <option value="CONFIRMED">Confirmed</option>
-                    <option value="IN_PROBATION">In Probation</option>
-                    <option value="EXTENDED">Extended</option>
-                    <option value="NOT_APPLICABLE">Not Applicable</option>
-                  </select>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Phone Number</label>
-                  <input
-                    type="text"
-                    value={editForm.phone}
-                    onChange={(e) => setEditForm({ ...editForm, phone: e.target.value })}
-                    className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#36B4FF]"
+            <form onSubmit={handleEditSubmit} className="space-y-3 text-xs">
+              {/* Category 1: Identity & Work (Expanded by default) */}
+              <div className="rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setEditOpenSection((prev) => (prev === "identity" ? null : "identity"))
+                  }
+                  className="w-full flex items-center justify-between px-4 py-2.5 bg-slate-50 dark:bg-slate-800/70 text-left"
+                >
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-[#293381] dark:text-[#36B4FF]">
+                    1. Identity &amp; Work
+                  </span>
+                  <ChevronDown
+                    className={`w-4 h-4 text-slate-400 transition-transform ${editOpenSection === "identity" ? "rotate-180" : ""}`}
                   />
-                </div>
-                <div>
-                  <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Personal Email</label>
-                  <input
-                    type="email"
-                    value={editForm.personalEmail}
-                    onChange={(e) => setEditForm({ ...editForm, personalEmail: e.target.value })}
-                    className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#36B4FF]"
+                </button>
+                {editOpenSection === "identity" && (
+                  <div className="p-4 space-y-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Full Name *</label>
+                        <input
+                          type="text"
+                          required
+                          value={editForm.name}
+                          onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
+                          className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#36B4FF]"
+                        />
+                      </div>
+                      <div>
+                        <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Work Email *</label>
+                        <input
+                          type="email"
+                          required
+                          value={editForm.email}
+                          onChange={(e) => setEditForm({ ...editForm, email: e.target.value })}
+                          className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#36B4FF]"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Employee ID / Code *</label>
+                        <input
+                          type="text"
+                          required
+                          value={editForm.employeeCode}
+                          onChange={(e) => setEditForm({ ...editForm, employeeCode: e.target.value })}
+                          placeholder="e.g. EMP-011"
+                          className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white font-mono focus:outline-none focus:ring-2 focus:ring-[#36B4FF]"
+                        />
+                      </div>
+                      <div>
+                        <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Job Title *</label>
+                        <input
+                          type="text"
+                          required
+                          value={editForm.jobTitle}
+                          onChange={(e) => setEditForm({ ...editForm, jobTitle: e.target.value })}
+                          className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#36B4FF]"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Category 2: Employment & Organization (Collapsed by default) */}
+              <div className="rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setEditOpenSection((prev) => (prev === "employment" ? null : "employment"))
+                  }
+                  className="w-full flex items-center justify-between px-4 py-2.5 bg-slate-50 dark:bg-slate-800/70 text-left"
+                >
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200">
+                    2. Employment &amp; Organization
+                  </span>
+                  <ChevronDown
+                    className={`w-4 h-4 text-slate-400 transition-transform ${editOpenSection === "employment" ? "rotate-180" : ""}`}
                   />
-                </div>
+                </button>
+                {editOpenSection === "employment" && (
+                  <div className="p-4 space-y-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Department</label>
+                        <select
+                          value={editForm.departmentId}
+                          onChange={(e) => setEditForm({ ...editForm, departmentId: e.target.value })}
+                          className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#36B4FF]"
+                        >
+                          {orgDepartments.length === 0 && (
+                            <option value={editForm.departmentId}>{employee.departmentName || editForm.departmentId}</option>
+                          )}
+                          {orgDepartments.map((d) => (
+                            <option key={d.id} value={d.id}>{d.name}</option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Location Center</label>
+                        <select
+                          value={editForm.locationId}
+                          onChange={(e) => setEditForm({ ...editForm, locationId: e.target.value })}
+                          className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#36B4FF]"
+                        >
+                          {orgLocations.length === 0 && (
+                            <option value={editForm.locationId}>{employee.locationName || editForm.locationId}</option>
+                          )}
+                          {orgLocations.map((l) => (
+                            <option key={l.id} value={l.id}>{l.name}</option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Employment Type</label>
+                        <select
+                          value={editForm.employmentType}
+                          onChange={(e) => setEditForm({ ...editForm, employmentType: e.target.value })}
+                          className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#36B4FF]"
+                        >
+                          <option value="FULL_TIME">Full Time</option>
+                          <option value="PART_TIME">Part Time</option>
+                          <option value="CONTRACT">Contract</option>
+                          <option value="INTERN">Intern</option>
+                        </select>
+                      </div>
+
+                      <div>
+                        <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Probation Status</label>
+                        <select
+                          value={editForm.probationStatus}
+                          onChange={(e) => setEditForm({ ...editForm, probationStatus: e.target.value })}
+                          className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#36B4FF]"
+                        >
+                          <option value="CONFIRMED">Confirmed</option>
+                          <option value="IN_PROBATION">In Probation</option>
+                          <option value="EXTENDED">Extended</option>
+                          <option value="NOT_APPLICABLE">Not Applicable</option>
+                        </select>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Joined Date</label>
+                        <input
+                          type="date"
+                          value={editForm.joinedDate}
+                          onChange={(e) => setEditForm({ ...editForm, joinedDate: e.target.value })}
+                          className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#36B4FF]"
+                        />
+                      </div>
+                      <div>
+                        <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Probation End Date</label>
+                        <input
+                          type="date"
+                          value={editForm.probationEndDate}
+                          onChange={(e) => setEditForm({ ...editForm, probationEndDate: e.target.value })}
+                          className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#36B4FF]"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Category 3: Personal & Emergency Contacts (Collapsed by default) */}
+              <div className="rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setEditOpenSection((prev) => (prev === "contacts" ? null : "contacts"))
+                  }
+                  className="w-full flex items-center justify-between px-4 py-2.5 bg-slate-50 dark:bg-slate-800/70 text-left"
+                >
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200">
+                    3. Personal &amp; Emergency Contacts
+                  </span>
+                  <ChevronDown
+                    className={`w-4 h-4 text-slate-400 transition-transform ${editOpenSection === "contacts" ? "rotate-180" : ""}`}
+                  />
+                </button>
+                {editOpenSection === "contacts" && (
+                  <div className="p-4 space-y-3">
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Date of Birth</label>
+                        <input
+                          type="date"
+                          value={editForm.dateOfBirth}
+                          onChange={(e) => setEditForm({ ...editForm, dateOfBirth: e.target.value })}
+                          className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#36B4FF]"
+                        />
+                      </div>
+                      <div>
+                        <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Gender</label>
+                        <select
+                          value={editForm.gender}
+                          onChange={(e) => setEditForm({ ...editForm, gender: e.target.value })}
+                          className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#36B4FF]"
+                        >
+                          <option value="">Not specified</option>
+                          <option value="Male">Male</option>
+                          <option value="Female">Female</option>
+                          <option value="Non-Binary">Non-Binary</option>
+                          <option value="Prefer not to say">Prefer not to say</option>
+                        </select>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Phone Number</label>
+                        <input
+                          type="text"
+                          value={editForm.phone}
+                          onChange={(e) => setEditForm({ ...editForm, phone: e.target.value })}
+                          className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#36B4FF]"
+                        />
+                      </div>
+                      <div>
+                        <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Personal Email</label>
+                        <input
+                          type="email"
+                          value={editForm.personalEmail}
+                          onChange={(e) => setEditForm({ ...editForm, personalEmail: e.target.value })}
+                          className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#36B4FF]"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Emergency Contact Person</label>
+                        <input
+                          type="text"
+                          value={editForm.emergencyContactName}
+                          onChange={(e) => setEditForm({ ...editForm, emergencyContactName: e.target.value })}
+                          className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#36B4FF]"
+                        />
+                      </div>
+                      <div>
+                        <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Emergency Contact Phone</label>
+                        <input
+                          type="text"
+                          value={editForm.emergencyContactPhone}
+                          onChange={(e) => setEditForm({ ...editForm, emergencyContactPhone: e.target.value })}
+                          className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#36B4FF]"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                )}
               </div>
 
               <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
@@ -1146,7 +1380,7 @@ export default function EmployeeDetailPage({
 
       {/* STATUS TRANSITION MODAL */}
       {showStatusModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+        <div className="fixed inset-0 !mt-0 z-[100] bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl max-w-md w-full p-6 shadow-xl space-y-4">
             <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
               <h2 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">

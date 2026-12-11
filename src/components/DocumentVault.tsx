@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useCallback } from "react";
+import { HorizontalScrollTable } from "@/components/HorizontalScrollTable";
 import {
   FileText,
   Upload,
@@ -255,7 +256,7 @@ export default function DocumentVault({
         </div>
       ) : (
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden shadow-sm">
-          <div className="overflow-x-auto">
+          <HorizontalScrollTable className="overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead className="bg-slate-50 dark:bg-slate-800/60 text-slate-500 uppercase tracking-wider font-semibold border-b border-slate-200 dark:border-slate-800">
                 <tr>
@@ -328,7 +329,7 @@ export default function DocumentVault({
                 ))}
               </tbody>
             </table>
-          </div>
+          </HorizontalScrollTable>
         </div>
       )}
 

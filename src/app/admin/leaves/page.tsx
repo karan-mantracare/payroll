@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useCallback, useMemo } from "react";
+import { HorizontalScrollTable } from "@/components/HorizontalScrollTable";
 import {
   CalendarDays,
   Calendar,
@@ -625,7 +626,7 @@ export default function AdminLeavesPage() {
                 No matching employee records found.
               </div>
             ) : (
-              <div className="overflow-x-auto">
+              <HorizontalScrollTable className="overflow-x-auto">
                 <table className="w-full text-left border-collapse text-xs">
                   <thead>
                     <tr className="bg-slate-50/80 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800 text-[11px] font-bold uppercase tracking-wider text-slate-500">
@@ -775,7 +776,7 @@ export default function AdminLeavesPage() {
                     })}
                   </tbody>
                 </table>
-              </div>
+              </HorizontalScrollTable>
             )}
           </div>
 
@@ -800,7 +801,7 @@ export default function AdminLeavesPage() {
                 No employee leave applications submitted yet.
               </div>
             ) : (
-              <div className="overflow-x-auto">
+              <HorizontalScrollTable className="overflow-x-auto">
                 <table className="w-full text-left border-collapse text-xs">
                   <thead>
                     <tr className="bg-slate-50/80 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800 text-[11px] font-bold uppercase tracking-wider text-slate-500">
@@ -863,7 +864,7 @@ export default function AdminLeavesPage() {
                     ))}
                   </tbody>
                 </table>
-              </div>
+              </HorizontalScrollTable>
             )}
           </div>
         </div>

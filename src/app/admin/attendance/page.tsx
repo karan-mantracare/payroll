@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useCallback } from "react";
+import { HorizontalScrollTable } from "@/components/HorizontalScrollTable";
 import {
   CalendarCheck2,
   Clock,
@@ -537,7 +538,7 @@ MC-HRM-002,2026-11-01,08:35,17:35,PRESENT,On time morning`;
         </div>
       ) : (
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden shadow-sm">
-          <div className="overflow-x-auto">
+          <HorizontalScrollTable className="overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead className="bg-slate-50 dark:bg-slate-800/60 text-slate-500 uppercase tracking-wider font-semibold border-b border-slate-200 dark:border-slate-800">
                 <tr>
@@ -615,7 +616,7 @@ MC-HRM-002,2026-11-01,08:35,17:35,PRESENT,On time morning`;
                 ))}
               </tbody>
             </table>
-          </div>
+          </HorizontalScrollTable>
         </div>
       )}
         </>

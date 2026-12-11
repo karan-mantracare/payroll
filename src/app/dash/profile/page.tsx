@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { HorizontalScrollTable } from "@/components/HorizontalScrollTable";
 import { useAuth } from "@/components/AuthGate";
 import {
   User,
@@ -461,7 +462,7 @@ export default function EmployeeProfilePage() {
                   {changeRequests.length} Request{changeRequests.length === 1 ? "" : "s"}
                 </span>
               </div>
-              <div className="overflow-x-auto">
+              <HorizontalScrollTable className="overflow-x-auto">
                 <table className="w-full text-left border-collapse text-xs">
                   <thead>
                     <tr className="bg-slate-50/80 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800 text-[11px] font-bold uppercase tracking-wider text-slate-500">
@@ -512,7 +513,7 @@ export default function EmployeeProfilePage() {
                     ))}
                   </tbody>
                 </table>
-              </div>
+              </HorizontalScrollTable>
             </div>
           )}
 

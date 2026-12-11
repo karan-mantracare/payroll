@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import { BrandLoader } from "@/components/BrandLoader";
 import {
   Users2,
   ShieldAlert,
@@ -76,10 +77,11 @@ export default function EmployeeTeamPage() {
 
   if (loading) {
     return (
-      <div className="min-h-[350px] flex items-center justify-center flex-col gap-3">
-        <Loader2 className="w-8 h-8 animate-spin text-[#293381] dark:text-[#36B4FF]" />
-        <p className="text-xs text-slate-400">Loading your team hierarchy & direct reports...</p>
-      </div>
+      <BrandLoader
+        isLoading
+        message="Loading team hierarchy..."
+        description="Please wait a moment..."
+      />
     );
   }
 

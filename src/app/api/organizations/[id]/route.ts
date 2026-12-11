@@ -37,6 +37,11 @@ async function ensureLocationColumns() {
         `ALTER TABLE organizations ADD COLUMN display_name TEXT NOT NULL DEFAULT '';`
       );
     }
+    if (!orgInfo.rows.some((r: any) => String(r.name) === "logo_url")) {
+      await rawClient.execute(
+        `ALTER TABLE organizations ADD COLUMN logo_url TEXT NOT NULL DEFAULT '';`
+      );
+    }
     await rawClient.execute(`
       CREATE TABLE IF NOT EXISTS org_department_links (
         organization_id TEXT NOT NULL,
@@ -338,6 +343,10 @@ export async function PATCH(
       typeof body?.displayName === "string"
         ? body.displayName.trim()
         : existing[0].displayName || "";
+    const logoUrl =
+      typeof body?.logoUrl === "string"
+        ? body.logoUrl.trim()
+        : existing[0].logoUrl || "";
     if (name.length < 2) {
       return NextResponse.json(
         { error: "Organization name must be at least 2 characters." },
@@ -359,7 +368,7 @@ export async function PATCH(
 
     await db
       .update(organizations)
-      .set({ name, displayName, slug: rawSlug })
+      .set({ name, displayName, slug: rawSlug, logoUrl })
       .where(eq(organizations.id, id));
 
     return NextResponse.json({
@@ -368,6 +377,7 @@ export async function PATCH(
         name,
         displayName,
         slug: rawSlug,
+        logoUrl,
       },
     });
   } catch (err: any) {

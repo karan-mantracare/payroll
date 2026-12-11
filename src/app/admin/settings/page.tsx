@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { HorizontalScrollTable } from "@/components/HorizontalScrollTable";
 import {
   Building2,
   Check,
@@ -9,6 +10,7 @@ import {
   ExternalLink,
   Eye,
   FileText,
+  Image as ImageIcon,
   Info,
   Loader2,
   MapPin,
@@ -17,6 +19,8 @@ import {
   Search,
   Shield,
   Sliders,
+  Trash2,
+  Upload,
   Users,
   X,
   Briefcase,
@@ -28,10 +32,18 @@ interface OrganizationItem {
   name: string;
   displayName?: string;
   slug: string;
+  logoUrl?: string;
   createdAt: number;
   userCount: number;
   departmentCount: number;
   locationCount: number;
+}
+
+interface OrgLogoItem {
+  id: string;
+  name: string;
+  dataUrl: string;
+  createdAt: number;
 }
 
 interface DrawerData {
@@ -40,6 +52,7 @@ interface DrawerData {
     name: string;
     displayName?: string;
     slug: string;
+    logoUrl?: string;
     createdAt: number;
   };
   departments: { id: string; name: string; code: string }[];
@@ -121,8 +134,15 @@ export default function AdminSettingsPage() {
   const [showAddModal, setShowAddModal] = useState(false);
   const [companyName, setCompanyName] = useState("");
   const [companySlug, setCompanySlug] = useState("");
+  const [companyLogoUrl, setCompanyLogoUrl] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // Centralized Logo Library State
+  const [orgLogos, setOrgLogos] = useState<OrgLogoItem[]>([]);
+  const [showLogoLibraryModal, setShowLogoLibraryModal] = useState(false);
+  const [uploadingLogos, setUploadingLogos] = useState(false);
+  const [logoUploadError, setLogoUploadError] = useState<string | null>(null);
 
   // Side Drawer State (50% width)
   const [drawerOrgId, setDrawerOrgId] = useState<string | null>(null);
@@ -134,6 +154,7 @@ export default function AdminSettingsPage() {
   const [editOrgName, setEditOrgName] = useState("");
   const [editOrgDisplayName, setEditOrgDisplayName] = useState("");
   const [editOrgSlug, setEditOrgSlug] = useState("");
+  const [editOrgLogoUrl, setEditOrgLogoUrl] = useState("");
   const [savingEdit, setSavingEdit] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
   const [showAddUserModal, setShowAddUserModal] = useState(false);
@@ -191,6 +212,18 @@ export default function AdminSettingsPage() {
   const [selectedConnectFormId, setSelectedConnectFormId] = useState<string>("");
   const [connectingForm, setConnectingForm] = useState(false);
 
+  const loadLogos = useCallback(async () => {
+    try {
+      const res = await fetch("/payroll/api/organizations/logos", { cache: "no-store" });
+      if (res.ok) {
+        const data = await res.json();
+        setOrgLogos(Array.isArray(data.logos) ? data.logos : []);
+      }
+    } catch {
+      // handled silently
+    }
+  }, []);
+
   const loadSettings = useCallback(async () => {
     try {
       const res = await fetch("/payroll/api/organizations", { cache: "no-store" });
@@ -210,7 +243,54 @@ export default function AdminSettingsPage() {
 
   useEffect(() => {
     void loadSettings();
-  }, [loadSettings]);
+    void loadLogos();
+  }, [loadSettings, loadLogos]);
+
+  const handleUploadLogoFiles = async (
+    files: FileList | null,
+    onSelectFirst?: (url: string) => void
+  ) => {
+    if (!files || files.length === 0) return;
+    setLogoUploadError(null);
+    setUploadingLogos(true);
+    try {
+      const readAsDataUrl = (file: File) =>
+        new Promise<{ name: string; dataUrl: string }>((resolve, reject) => {
+          if (file.size > 1_000_000) {
+            reject(new Error(`"${file.name}" exceeds 1MB limit.`));
+            return;
+          }
+          const reader = new FileReader();
+          reader.onload = () =>
+            resolve({
+              name: file.name.replace(/\.[^.]+$/, ""),
+              dataUrl: String(reader.result || ""),
+            });
+          reader.onerror = () => reject(new Error(`Failed to read "${file.name}"`));
+          reader.readAsDataURL(file);
+        });
+
+      const items = await Promise.all(Array.from(files).map(readAsDataUrl));
+      const res = await fetch("/payroll/api/organizations/logos", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ items }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        throw new Error(json.error || "Failed to upload logo(s)");
+      }
+      await loadLogos();
+      const firstUrl = json.logo?.dataUrl || json.logos?.[0]?.dataUrl;
+      if (firstUrl && onSelectFirst) {
+        onSelectFirst(firstUrl);
+      }
+    } catch (err: any) {
+      setLogoUploadError(err.message);
+    } finally {
+      setUploadingLogos(false);
+    }
+  };
 
   const openDrawer = async (orgId: string, startEditing = false) => {
     setDrawerOrgId(orgId);
@@ -238,6 +318,7 @@ export default function AdminSettingsPage() {
         setEditOrgName(json.organization.name);
         setEditOrgDisplayName(json.organization.displayName || "");
         setEditOrgSlug(json.organization.slug);
+        setEditOrgLogoUrl(json.organization.logoUrl || "");
       }
       if (allFormsRes.ok) {
         const fJson = await allFormsRes.json();
@@ -328,6 +409,7 @@ export default function AdminSettingsPage() {
           name: editOrgName.trim(),
           displayName: editOrgDisplayName.trim(),
           slug: editOrgSlug.trim(),
+          logoUrl: editOrgLogoUrl,
         }),
       });
       const json = await res.json();
@@ -406,6 +488,7 @@ export default function AdminSettingsPage() {
         body: JSON.stringify({
           name: trimmed,
           slug: companySlug.trim() || undefined,
+          logoUrl: companyLogoUrl,
         }),
       });
       const data = await res.json();
@@ -414,6 +497,7 @@ export default function AdminSettingsPage() {
       }
       setCompanyName("");
       setCompanySlug("");
+      setCompanyLogoUrl("");
       setShowAddModal(false);
       await loadSettings();
       window.dispatchEvent(new CustomEvent("payroll:organizations-updated"));
@@ -439,6 +523,80 @@ export default function AdminSettingsPage() {
     }
   };
 
+  const renderLogoPicker = (selectedUrl: string, onSelect: (url: string) => void) => (
+    <div className="space-y-2">
+      <div className="flex items-center justify-between gap-2">
+        <label className="text-[11px] font-semibold text-slate-600 dark:text-slate-300 uppercase">
+          Company Logo (Visible on Letterhead &amp; Documents)
+        </label>
+        <div className="flex items-center gap-2">
+          {selectedUrl && (
+            <button
+              type="button"
+              onClick={() => onSelect("")}
+              className="text-[11px] font-semibold text-rose-600 hover:underline"
+            >
+              Clear
+            </button>
+          )}
+          <label className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-[#EBF7FF] hover:bg-[#D6EEFF] text-[#293381] dark:bg-[#36B4FF]/15 dark:text-[#36B4FF] border border-[#36B4FF]/30 text-[11px] font-semibold cursor-pointer transition">
+            <Upload className="w-3 h-3" />
+            {uploadingLogos ? "Uploading..." : "Upload Logo"}
+            <input
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={(e) => {
+                void handleUploadLogoFiles(e.target.files, (url) => onSelect(url));
+                e.target.value = "";
+              }}
+            />
+          </label>
+        </div>
+      </div>
+
+      {logoUploadError && (
+        <div className="text-[11px] text-rose-600 dark:text-rose-400">
+          {logoUploadError}
+        </div>
+      )}
+
+      {orgLogos.length === 0 ? (
+        <div className="p-3 rounded-lg border border-dashed border-slate-300 dark:border-slate-700 text-center text-[11px] text-slate-400">
+          No logos uploaded yet. Upload a logo above or via the centralized Logo Library.
+        </div>
+      ) : (
+        <div className="grid grid-cols-3 sm:grid-cols-4 gap-2 max-h-36 overflow-y-auto p-1">
+          {orgLogos.map((logo) => {
+            const isSelected = selectedUrl === logo.dataUrl;
+            return (
+              <button
+                key={logo.id}
+                type="button"
+                onClick={() => onSelect(logo.dataUrl)}
+                title={logo.name}
+                className={`p-2 rounded-lg border flex flex-col items-center justify-center gap-1 transition ${
+                  isSelected
+                    ? "border-[#293381] bg-[#EBF7FF]/60 dark:border-[#36B4FF] dark:bg-[#36B4FF]/15 ring-2 ring-[#36B4FF]/30"
+                    : "border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-slate-300"
+                }`}
+              >
+                <img
+                  src={logo.dataUrl}
+                  alt={logo.name}
+                  className="h-8 w-auto max-w-full object-contain"
+                />
+                <span className="text-[10px] text-slate-500 truncate w-full text-center">
+                  {logo.name}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+
   return (
     <div className="space-y-5">
       {/* Page Header */}
@@ -453,7 +611,19 @@ export default function AdminSettingsPage() {
           </p>
         </div>
 
-        <div className="flex items-center gap-3 text-xs text-slate-500 dark:text-slate-400">
+        <div className="flex items-center gap-3 text-xs text-slate-500 dark:text-slate-400 flex-wrap">
+          <button
+            type="button"
+            onClick={() => {
+              setLogoUploadError(null);
+              setShowLogoLibraryModal(true);
+            }}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#EBF7FF] hover:bg-[#D6EEFF] text-[#293381] dark:bg-[#36B4FF]/15 dark:text-[#36B4FF] border border-[#36B4FF]/30 font-semibold transition"
+            title="Upload and manage all company logos in one place"
+          >
+            <ImageIcon className="w-3.5 h-3.5" />
+            Logo Library ({orgLogos.length})
+          </button>
           <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 font-medium">
             <Briefcase className="w-3.5 h-3.5 text-[#36B4FF]" />
             {counts.departments} Departments
@@ -503,7 +673,7 @@ export default function AdminSettingsPage() {
 
       {/* Organizations Table */}
       <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-sm overflow-hidden">
-        <div className="overflow-x-auto">
+        <HorizontalScrollTable className="overflow-x-auto">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
               <tr className="bg-[#1E293B] dark:bg-slate-950 text-[11px] font-bold uppercase tracking-wider">
@@ -621,7 +791,7 @@ export default function AdminSettingsPage() {
               )}
             </tbody>
           </table>
-        </div>
+        </HorizontalScrollTable>
       </div>
 
       {/* 50% Width Side Drawer */}
@@ -815,6 +985,8 @@ export default function AdminSettingsPage() {
                                     </div>
                                   </div>
 
+                                  {renderLogoPicker(editOrgLogoUrl, setEditOrgLogoUrl)}
+
                                   <div className="flex items-center justify-end gap-2">
                                     <button
                                       type="button"
@@ -874,6 +1046,22 @@ export default function AdminSettingsPage() {
                                     <span className="text-[11px] font-semibold text-slate-500 uppercase">Created On</span>
                                     <div className="text-xs font-medium text-slate-700 dark:text-slate-300 mt-1">
                                       {formatCreatedOn(drawerData.organization.createdAt)}
+                                    </div>
+                                  </div>
+                                  <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800">
+                                    <span className="text-[11px] font-semibold text-slate-500 uppercase">Company Logo</span>
+                                    <div className="mt-1.5 flex items-center gap-2">
+                                      {drawerData.organization.logoUrl ? (
+                                        <img
+                                          src={drawerData.organization.logoUrl}
+                                          alt={drawerData.organization.name}
+                                          className="h-8 w-auto max-w-[140px] object-contain"
+                                        />
+                                      ) : (
+                                        <span className="text-xs text-slate-400">
+                                          Default MantraCare Logo
+                                        </span>
+                                      )}
                                     </div>
                                   </div>
                                 </div>
@@ -2454,6 +2642,122 @@ export default function AdminSettingsPage() {
       )
 }
 
+{/* Centralized Logo Library Modal */}
+{showLogoLibraryModal && (
+  <div className="fixed inset-0 !mt-0 z-[100] flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
+    <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl w-full max-w-2xl shadow-2xl overflow-hidden">
+      <div className="flex items-center justify-between p-5 border-b border-slate-200 dark:border-slate-800">
+        <div className="flex items-center gap-2">
+          <ImageIcon className="w-5 h-5 text-[#36B4FF]" />
+          <div>
+            <h2 className="text-base font-bold text-slate-900 dark:text-white">
+              Organization Logo Library
+            </h2>
+            <p className="text-[11px] text-slate-500">
+              Upload all company logos here. Select any logo when creating or editing an organization.
+            </p>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={() => setShowLogoLibraryModal(false)}
+          className="p-1 rounded-md text-slate-400 hover:text-slate-600 dark:hover:text-white"
+        >
+          <X className="w-5 h-5" />
+        </button>
+      </div>
+
+      <div className="p-5 space-y-4">
+        <div className="flex items-center justify-between gap-3 p-4 rounded-xl border border-dashed border-[#36B4FF]/50 bg-[#EBF7FF]/40 dark:bg-slate-800/40">
+          <div className="text-xs text-slate-600 dark:text-slate-300">
+            <p className="font-semibold text-[#293381] dark:text-white">
+              Upload Company Logos (PNG, JPG, SVG, WebP — max 1MB each)
+            </p>
+            <p className="text-[11px] text-slate-500 mt-0.5">
+              You can select multiple logo files at once.
+            </p>
+          </div>
+          <label className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#293381] hover:bg-[#1F2664] text-white text-xs font-semibold cursor-pointer transition shrink-0">
+            {uploadingLogos ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            ) : (
+              <Upload className="w-3.5 h-3.5" />
+            )}
+            {uploadingLogos ? "Uploading..." : "Upload Logos"}
+            <input
+              type="file"
+              accept="image/*"
+              multiple
+              className="hidden"
+              onChange={(e) => {
+                void handleUploadLogoFiles(e.target.files);
+                e.target.value = "";
+              }}
+            />
+          </label>
+        </div>
+
+        {logoUploadError && (
+          <div className="text-xs text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800 rounded-lg px-3 py-2">
+            {logoUploadError}
+          </div>
+        )}
+
+        {orgLogos.length === 0 ? (
+          <div className="py-10 text-center text-xs text-slate-400">
+            No logos uploaded yet. Upload your organization logos above.
+          </div>
+        ) : (
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 max-h-72 overflow-y-auto">
+            {orgLogos.map((logo) => (
+              <div
+                key={logo.id}
+                className="relative group p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/50 flex flex-col items-center justify-center gap-2"
+              >
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const res = await fetch("/payroll/api/organizations/logos", {
+                      method: "DELETE",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({ id: logo.id }),
+                    });
+                    if (res.ok) {
+                      await loadLogos();
+                    }
+                  }}
+                  title="Delete logo"
+                  className="absolute top-1.5 right-1.5 p-1 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 opacity-0 group-hover:opacity-100 transition"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+                <img
+                  src={logo.dataUrl}
+                  alt={logo.name}
+                  className="h-12 w-auto max-w-full object-contain"
+                />
+                <span className="text-[11px] font-medium text-slate-600 dark:text-slate-300 truncate w-full text-center">
+                  {logo.name}
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <div className="px-5 py-3.5 border-t border-slate-200 dark:border-slate-800 flex justify-end">
+        <button
+          type="button"
+          onClick={() => setShowLogoLibraryModal(false)}
+          className="px-4 py-2 rounded-lg bg-[#293381] text-white text-xs font-semibold"
+        >
+          Done
+        </button>
+      </div>
+    </div>
+  </div>
+)}
+
 {/* Add Organization Modal */ }
 {
   showAddModal && (
@@ -2508,6 +2812,8 @@ export default function AdminSettingsPage() {
               className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-sm text-slate-900 dark:text-white font-mono focus:outline-none focus:ring-2 focus:ring-[#36B4FF]"
             />
           </div>
+
+          {renderLogoPicker(companyLogoUrl, setCompanyLogoUrl)}
 
           <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-200 dark:border-slate-800">
             <button

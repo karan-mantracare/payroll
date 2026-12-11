@@ -4,7 +4,7 @@ import React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useAuth } from "./AuthGate";
-import { ArrowLeftRight, Shield, User } from "lucide-react";
+import { ArrowLeftRight } from "lucide-react";
 
 export function PortalSwitcher() {
   const { canAccessAdmin, canAccessEmployee } = useAuth();
@@ -23,12 +23,17 @@ export function PortalSwitcher() {
     <Link
       href={targetHref}
       prefetch={false}
-      className="inline-flex items-center gap-2 px-3 py-1.5 text-xs font-semibold rounded-lg bg-[#36B4FF]/10 hover:bg-[#36B4FF]/20 text-[#293381] dark:text-[#36B4FF] border border-[#36B4FF]/30 transition shadow-sm"
+      className="relative group p-1.5 rounded-lg text-[#293381] hover:bg-[#EBF7FF] dark:text-[#36B4FF] dark:hover:bg-slate-800 transition focus:outline-none focus:ring-2 focus:ring-[#36B4FF] inline-flex items-center justify-center"
       title={targetLabel}
+      aria-label={targetLabel}
     >
-      <ArrowLeftRight className="w-3.5 h-3.5 text-[#36B4FF]" />
-      <span className="hidden sm:inline font-bold">{targetLabel}</span>
-      <span className="sm:hidden font-bold">{isAdmin ? "Employee" : "Admin"}</span>
+      <ArrowLeftRight className="w-4 h-4 text-[#36B4FF]" />
+      <span
+        style={{ backgroundColor: "#0f172a", color: "#ffffff" }}
+        className="pointer-events-none invisible opacity-0 group-hover:visible group-hover:opacity-100 transition-opacity duration-150 absolute left-1/2 -translate-x-1/2 top-full mt-2 z-50 whitespace-nowrap px-2.5 py-1 rounded-lg text-[11px] font-medium shadow-lg border border-slate-700/60"
+      >
+        {targetLabel}
+      </span>
     </Link>
   );
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import { HorizontalScrollTable } from "@/components/HorizontalScrollTable";
 import { ShieldAlert, ShieldCheck, Key, CheckCircle, RefreshCw, Loader2 } from "lucide-react";
 
 export default function AdminAccessPage() {
@@ -132,7 +133,7 @@ export default function AdminAccessPage() {
             <span>Verifying audit record hashes...</span>
           </div>
         ) : (
-          <div className="overflow-x-auto">
+          <HorizontalScrollTable className="overflow-x-auto">
             <table className="w-full text-left text-xs font-mono">
               <thead className="bg-slate-800/60 text-slate-400 uppercase text-[10px] border-b border-slate-800">
                 <tr>
@@ -169,7 +170,7 @@ export default function AdminAccessPage() {
                 )}
               </tbody>
             </table>
-          </div>
+          </HorizontalScrollTable>
         )}
       </div>
     </div>

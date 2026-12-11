@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useCallback } from "react";
+import { HorizontalScrollTable } from "@/components/HorizontalScrollTable";
 import {
   GraduationCap,
   Plus,
@@ -1650,7 +1651,7 @@ export default function AdminTrainingPage() {
                     <span>Loading employee response records...</span>
                   </div>
                 ) : (
-                  <div className="overflow-x-auto">
+                  <HorizontalScrollTable className="overflow-x-auto">
                     <table className="w-full text-left text-xs">
                       <thead className="bg-slate-50 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 border-b border-slate-200 dark:border-slate-700 uppercase font-semibold text-[10px] tracking-wider">
                         <tr>
@@ -1826,7 +1827,7 @@ export default function AdminTrainingPage() {
                           ))}
                       </tbody>
                     </table>
-                  </div>
+                  </HorizontalScrollTable>
                 )}
               </div>
             </div>

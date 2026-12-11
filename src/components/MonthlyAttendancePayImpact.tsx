@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useCallback, useMemo } from "react";
+import { HorizontalScrollTable } from "@/components/HorizontalScrollTable";
 import {
   CalendarDays,
   Clock,
@@ -1692,7 +1693,7 @@ export default function MonthlyAttendancePayImpact({
             {renderPaginationControls("top")}
 
             {/* Scrollable Table without Word Wrapping */}
-            <div className="overflow-x-auto">
+            <HorizontalScrollTable className="overflow-x-auto">
               <table className="w-full min-w-[1350px] text-left text-xs whitespace-nowrap divide-y divide-slate-100 dark:divide-slate-800">
                 <thead className="bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800 text-[11px] font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider whitespace-nowrap">
                   <tr>
@@ -1888,7 +1889,7 @@ export default function MonthlyAttendancePayImpact({
                   })}
                 </tbody>
               </table>
-            </div>
+            </HorizontalScrollTable>
 
             {/* Bottom Pagination Controls */}
             {renderPaginationControls("bottom")}

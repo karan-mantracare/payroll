@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState, useCallback } from "react";
 import Link from "next/link";
+import { HorizontalScrollTable } from "@/components/HorizontalScrollTable";
 import {
   Users,
   Search,
@@ -216,7 +217,7 @@ export default function AdminEmployeesPage() {
             </p>
           </div>
         ) : (
-          <div className="overflow-x-auto">
+          <HorizontalScrollTable className="overflow-x-auto">
             <table className="w-full text-left text-sm">
               <thead className="bg-slate-50 dark:bg-slate-800/60 text-slate-600 dark:text-slate-400 uppercase tracking-wider text-xs font-semibold border-b border-slate-200 dark:border-slate-800">
                 <tr>
@@ -305,7 +306,7 @@ export default function AdminEmployeesPage() {
                 ))}
               </tbody>
             </table>
-          </div>
+          </HorizontalScrollTable>
         )}
 
         {/* Pagination Bar */}

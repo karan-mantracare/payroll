@@ -9,10 +9,23 @@ let orgDisplayColEnsured = false;
 async function ensureOrgDisplayNameColumn() {
   if (orgDisplayColEnsured) return;
   try {
-    const info = await rawClient.execute(`PRAGMA table_info(organizations);`);
+    const [info, locInfo] = await Promise.all([
+      rawClient.execute(`PRAGMA table_info(organizations);`),
+      rawClient.execute(`PRAGMA table_info(locations);`),
+    ]);
     if (!info.rows.some((r: any) => String(r.name) === "display_name")) {
       await rawClient.execute(
         `ALTER TABLE organizations ADD COLUMN display_name TEXT NOT NULL DEFAULT '';`
+      );
+    }
+    if (!info.rows.some((r: any) => String(r.name) === "logo_url")) {
+      await rawClient.execute(
+        `ALTER TABLE organizations ADD COLUMN logo_url TEXT NOT NULL DEFAULT '';`
+      );
+    }
+    if (!locInfo.rows.some((r: any) => String(r.name) === "is_main")) {
+      await rawClient.execute(
+        `ALTER TABLE locations ADD COLUMN is_main INTEGER NOT NULL DEFAULT 0;`
       );
     }
     orgDisplayColEnsured = true;
@@ -30,7 +43,7 @@ export async function GET() {
 
     await ensureOrgDisplayNameColumn();
 
-    const [orgs, empCounts, deptCounts, locCounts] = await Promise.all([
+    const [orgs, empCounts, deptCounts, locCounts, mainLocs] = await Promise.all([
       db.select().from(organizations).orderBy(asc(organizations.createdAt)),
       db
         .select({
@@ -53,17 +66,27 @@ export async function GET() {
         })
         .from(locations)
         .groupBy(locations.organizationId),
+      rawClient.execute(
+        `SELECT organization_id, name, address, city, country FROM locations WHERE is_main = 1;`
+      ),
     ]);
 
     const empMap = new Map(empCounts.map((r) => [r.organizationId, Number(r.count)]));
     const deptMap = new Map(deptCounts.map((r) => [r.organizationId, Number(r.count)]));
     const locMap = new Map(locCounts.map((r) => [r.organizationId, Number(r.count)]));
+    const mainLocMap = new Map(
+      mainLocs.rows.map((r: any) => [
+        String(r.organization_id),
+        String(r.address || `${r.city || ""}, ${r.country || ""}` || r.name || "").trim(),
+      ])
+    );
 
     const enrichedOrgs = orgs.map((org) => ({
       ...org,
       userCount: empMap.get(org.id) ?? 0,
       departmentCount: deptMap.get(org.id) ?? 0,
       locationCount: locMap.get(org.id) ?? 0,
+      mainLocationAddress: mainLocMap.get(org.id) || "",
     }));
 
     return NextResponse.json({
@@ -104,6 +127,8 @@ export async function POST(req: NextRequest) {
     const name = typeof body?.name === "string" ? body.name.trim() : "";
     const displayName =
       typeof body?.displayName === "string" ? body.displayName.trim() : "";
+    const logoUrl =
+      typeof body?.logoUrl === "string" ? body.logoUrl.trim() : "";
     if (name.length < 2) {
       return NextResponse.json(
         { error: "Company name must be at least 2 characters." },
@@ -125,6 +150,7 @@ export async function POST(req: NextRequest) {
       name,
       displayName,
       slug,
+      logoUrl,
       createdAt: Date.now(),
     };
 

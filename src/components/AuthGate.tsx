@@ -4,6 +4,7 @@ import React, { createContext, useContext, useEffect, useState, useCallback, use
 import { usePathname } from "next/navigation";
 import { Loader2, AlertCircle, RefreshCw, LogIn } from "lucide-react";
 import { BrandLogo } from "./BrandLogo";
+import { BrandLoader } from "./BrandLoader";
 
 export type AuthStatus = "loading" | "authenticated" | "unauthenticated" | "forbidden" | "error";
 
@@ -137,7 +138,12 @@ export function AuthGate({ children }: { children: ReactNode }) {
         }
 
         if (!res.ok) {
-          throw new Error(`HTTP_${res.status}`);
+          let serverMsg = `HTTP_${res.status}`;
+          try {
+            const errBody = await res.json();
+            if (errBody?.error) serverMsg = errBody.error;
+          } catch {}
+          throw new Error(serverMsg);
         }
 
         const data = await res.json();
@@ -211,7 +217,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
   // Window focus & visibility revalidation (rechecks session when user returns to tab)
   useEffect(() => {
     const handleVisibilityChange = () => {
-      if (document.visibilityState === "visible") {
+      if (document.visibilityState === "visible" && cachedClientUser) {
         const now = Date.now();
         if (now - lastSessionValidatedAt >= SESSION_CACHE_MAX_AGE_MS) {
           checkSession(false);
@@ -328,33 +334,24 @@ export function AuthGate({ children }: { children: ReactNode }) {
     );
   }
 
-  // 3. If loading session on protected pages, show bounded branded spinner (max 4 seconds)
+  // 3. If loading session on protected pages, show BrandLoader overlay
   if (status === "loading" && !cachedClientUser) {
     return (
-      <div className="min-h-screen bg-white dark:bg-slate-900 flex flex-col items-center justify-center text-slate-900 dark:text-white px-4">
-        <div className="bg-[#F8FAFC] dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl p-8 max-w-sm w-full shadow-lg text-center space-y-4">
-          <BrandLogo size="lg" className="mx-auto mb-2" />
-          <div className="w-12 h-12 bg-[#36B4FF]/10 text-[#36B4FF] rounded-full flex items-center justify-center mx-auto">
-            <Loader2 className="w-6 h-6 animate-spin text-[#293381]" />
-          </div>
-          <h2 className="text-sm font-bold text-[#293381] dark:text-white">Verifying Authentication</h2>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
-            Checking secure session permissions...
-          </p>
-        </div>
-      </div>
+      <BrandLoader
+        isLoading
+        message="Verifying credentials..."
+        description="Checking secure session permissions..."
+      />
     );
   }
 
-  // 4. If unauthenticated on protected pages, render redirecting placeholder
+  // 4. If unauthenticated on protected pages, render redirecting loader
   if (status === "unauthenticated" && !isLoginPage) {
     return (
-      <div className="min-h-screen bg-white dark:bg-slate-900 flex flex-col items-center justify-center text-slate-900 dark:text-white px-4">
-        <div className="flex items-center gap-2 text-xs text-slate-500">
-          <Loader2 className="w-4 h-4 animate-spin text-[#293381]" />
-          <span>Redirecting to login...</span>
-        </div>
-      </div>
+      <BrandLoader
+        isLoading
+        message="Redirecting to login..."
+      />
     );
   }
 

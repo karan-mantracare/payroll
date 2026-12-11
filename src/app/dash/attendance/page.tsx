@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useCallback } from "react";
+import { HorizontalScrollTable } from "@/components/HorizontalScrollTable";
 import {
   CalendarCheck2,
   Clock,
@@ -647,7 +648,7 @@ export default function EmployeeAttendancePage() {
             No attendance entries logged for this month.
           </div>
         ) : (
-          <div className="overflow-x-auto">
+          <HorizontalScrollTable className="overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead className="bg-slate-50 text-slate-500 uppercase tracking-wider font-semibold border-b border-slate-200">
                 <tr>
@@ -735,7 +736,7 @@ export default function EmployeeAttendancePage() {
                 })}
               </tbody>
             </table>
-          </div>
+          </HorizontalScrollTable>
         )}
       </div>
 

@@ -2,6 +2,8 @@
 
 import React, { useState, useEffect, useCallback } from "react";
 import { useAuth } from "@/components/AuthGate";
+import { QuickLinksGrid, QuickLinkItem } from "@/components/QuickLinksGrid";
+import { CompanyFeed } from "@/components/CompanyFeed";
 import Link from "next/link";
 import {
   CalendarCheck2,
@@ -10,8 +12,6 @@ import {
   GraduationCap,
   Inbox,
   Users,
-  Sparkles,
-  ArrowRight,
   MapPin,
   Fingerprint,
   CheckCircle2,
@@ -22,73 +22,24 @@ import {
   ShieldCheck,
   ChevronRight,
   Loader2,
+  Clock,
+  UserCircle,
+  CheckSquare,
+  Bell,
+  Cake,
 } from "lucide-react";
 
-interface QuickLinkItem {
-  name: string;
-  href: string;
-  tag: string;
-  icon: React.ComponentType<{ className?: string }>;
-  cardGradient: string;
-  iconBg: string;
-  iconColor: string;
-}
-
 const QUICK_LINKS: QuickLinkItem[] = [
-  {
-    name: "My Attendance",
-    href: "/dash/attendance",
-    tag: "Attendance & Shifts",
-    icon: CalendarCheck2,
-    cardGradient: "from-emerald-400/35 via-teal-300/15 to-transparent",
-    iconBg: "bg-emerald-50/80 dark:bg-emerald-950/30 border-emerald-100 dark:border-emerald-800/50",
-    iconColor: "text-emerald-600 dark:text-emerald-400",
-  },
-  {
-    name: "My Payroll",
-    href: "/dash/payroll",
-    tag: "Finance & Payslips",
-    icon: CreditCard,
-    cardGradient: "from-[#36B4FF]/40 via-[#293381]/25 to-transparent",
-    iconBg: "bg-blue-50/80 dark:bg-blue-950/30 border-blue-100 dark:border-blue-800/50",
-    iconColor: "text-[#293381] dark:text-[#36B4FF]",
-  },
-  {
-    name: "My Leaves",
-    href: "/dash/leaves",
-    tag: "Leave Management",
-    icon: CalendarDays,
-    cardGradient: "from-amber-400/35 via-orange-300/15 to-transparent",
-    iconBg: "bg-amber-50/80 dark:bg-amber-950/30 border-amber-100 dark:border-amber-800/50",
-    iconColor: "text-amber-600 dark:text-amber-400",
-  },
-  {
-    name: "My Training",
-    href: "/dash/training",
-    tag: "Learning & Growth",
-    icon: GraduationCap,
-    cardGradient: "from-indigo-400/35 via-purple-300/15 to-transparent",
-    iconBg: "bg-indigo-50/80 dark:bg-indigo-950/30 border-indigo-100 dark:border-indigo-800/50",
-    iconColor: "text-indigo-600 dark:text-indigo-400",
-  },
-  {
-    name: "My Requests",
-    href: "/dash/requests",
-    tag: "Helpdesk & Requests",
-    icon: Inbox,
-    cardGradient: "from-rose-400/35 via-pink-300/15 to-transparent",
-    iconBg: "bg-rose-50/80 dark:bg-rose-950/30 border-rose-100 dark:border-rose-800/50",
-    iconColor: "text-rose-600 dark:text-rose-400",
-  },
-  {
-    name: "My Team",
-    href: "/dash/team",
-    tag: "Organization & Directory",
-    icon: Users,
-    cardGradient: "from-cyan-400/35 via-sky-300/15 to-transparent",
-    iconBg: "bg-cyan-50/80 dark:bg-cyan-950/30 border-cyan-100 dark:border-cyan-800/50",
-    iconColor: "text-cyan-600 dark:text-cyan-400",
-  },
+  { name: "Attendance", href: "/dash/attendance", icon: CalendarCheck2 },
+  { name: "My Shifts", href: "/dash/shifts", icon: Clock },
+  { name: "Payroll", href: "/dash/payroll", icon: CreditCard },
+  { name: "Leaves", href: "/dash/leaves", icon: CalendarDays },
+  { name: "Training", href: "/dash/training", icon: GraduationCap },
+  { name: "Requests", href: "/dash/requests", icon: Inbox },
+  { name: "Approvals", href: "/dash/approvals", icon: CheckSquare },
+  { name: "My Team", href: "/dash/team", icon: Users },
+  { name: "Notifications", href: "/dash/notifications", icon: Bell },
+  { name: "My Profile", href: "/dash/profile", icon: UserCircle },
 ];
 
 export default function EmployeeDashboardPage() {
@@ -184,37 +135,105 @@ export default function EmployeeDashboardPage() {
     }
   };
 
+  const [todayBirthdays, setTodayBirthdays] = useState<
+    Array<{ id: string; name: string; displayDate: string; daysUntil: number; jobTitle?: string }>
+  >([]);
+  const [upcomingBirthdays, setUpcomingBirthdays] = useState<
+    Array<{ id: string; name: string; displayDate: string; daysUntil: number; jobTitle?: string }>
+  >([]);
+
+  useEffect(() => {
+    fetch("/payroll/api/dash/celebrations", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (data) {
+          setTodayBirthdays(data.today || []);
+          setUpcomingBirthdays(data.upcoming || []);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
   return (
-    <div className="space-y-6">
-      {/* 1. Welcome Banner */}
-      <div className="bg-gradient-to-r from-[#293381]/5 via-white to-[#36B4FF]/10 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 sm:p-6 shadow-card">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-[#293381] text-white shadow-sm border border-[#293381] dark:bg-[#36B4FF] dark:text-[#293381] mb-2">
-              <Sparkles className="w-3.5 h-3.5 text-[#36B4FF] dark:text-[#293381]" /> Employee Self-Service Active
+    <div className="space-y-4">
+      {/* Row 1: 25% Welcome Banner | 75% Quick Metrics */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+        <div className="lg:col-span-3 w-full">
+          {/* Welcome Banner */}
+          <div className="h-full flex flex-col justify-center bg-gradient-to-r from-[#293381]/5 via-white to-[#36B4FF]/10 border border-slate-200 dark:border-slate-800 rounded-2xl px-4 py-3 shadow-card">
+            <div>
+              <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                Welcome,
+              </p>
+              <h1 className="text-lg sm:text-xl font-bold text-[#293381] dark:text-white tracking-tight">
+                {user?.name}
+              </h1>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                Employee Code:{" "}
+                <span className="font-mono text-[#293381] dark:text-[#36B4FF] font-semibold">
+                  {user?.employeeId || "EMP"}
+                </span>
+              </p>
+              <p className="text-[11px] font-mono text-slate-500 dark:text-slate-400 mt-0.5">
+                Scope:{" "}
+                <span className="font-bold text-[#293381] dark:text-[#36B4FF]">
+                  {user?.widestScope || "SELF"}
+                </span>
+              </p>
             </div>
-            <h1 className="text-xl sm:text-2xl font-bold text-[#293381] dark:text-white tracking-tight">
-              Welcome, {user?.name}
-            </h1>
-            <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
-              Employee Code:{" "}
-              <span className="font-mono text-[#293381] dark:text-[#36B4FF] font-semibold">
-                {user?.employeeId || "EMP"}
-              </span>{" "}
-              • {user?.email}
-            </p>
           </div>
-          <div className="flex items-center gap-2 text-xs font-mono text-slate-500 bg-white dark:bg-slate-900 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm self-start sm:self-auto">
-            <span>Scope:</span>
-            <span className="font-bold text-[#293381] dark:text-[#36B4FF]">
-              {user?.widestScope || "SELF"}
-            </span>
-          </div>
+        </div>
+
+        {/* Quick Metrics: 3 tiles spanning 75% */}
+        <div className="lg:col-span-9 w-full grid grid-cols-3 gap-2.5 sm:gap-4">
+          {[
+            {
+              mobileTitle: "Attendance",
+              title: "Monthly Attendance",
+              value: "100%",
+              note: "0 Late Marks",
+              icon: CalendarCheck2,
+              color: "text-[#36B4FF]",
+            },
+            {
+              mobileTitle: "Leaves",
+              title: "Leave Balance",
+              value: "18 Days",
+              note: "12 Privilege, 6 Casual",
+              icon: CalendarDays,
+              color: "text-[#293381]",
+            },
+            {
+              mobileTitle: "Payslip",
+              title: "Latest Payslip",
+              value: "Oct 2026",
+              note: "Disbursed On Time",
+              icon: CreditCard,
+              color: "text-[#36B4FF]",
+            },
+          ].map((m) => (
+            <div
+              key={m.title}
+              className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-3.5 py-3 shadow-card flex flex-col justify-between space-y-1"
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] sm:text-xs font-semibold text-slate-500">
+                  <span className="sm:hidden">{m.mobileTitle}</span>
+                  <span className="hidden sm:inline">{m.title}</span>
+                </span>
+                <div className="w-6 h-6 sm:w-8 sm:h-8 rounded-lg bg-slate-50 dark:bg-slate-800 flex items-center justify-center flex-shrink-0">
+                  <m.icon className={`w-3.5 h-3.5 sm:w-4 sm:h-4 ${m.color}`} />
+                </div>
+              </div>
+              <div className="text-base sm:text-2xl font-bold text-[#293381] dark:text-white">{m.value}</div>
+              <div className="text-[9px] sm:text-[11px] text-slate-400 truncate">{m.note}</div>
+            </div>
+          ))}
         </div>
       </div>
 
-      {/* 2. Main Layout: 25% Punch In on the Left | 75% Metrics & Quick Links on the Right */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      {/* Row 2: 25% Punch Now | 50% Team Feed | 25% Quick Links */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
         {/* LEFT COLUMN: 25% (lg:col-span-3) -> Punch Now Widget */}
         <div className="lg:col-span-3 space-y-3 w-full">
           <div className="flex items-center justify-between">
@@ -371,113 +390,127 @@ export default function EmployeeDashboardPage() {
               </Link>
             </div>
           </div>
-        </div>
 
-        {/* RIGHT COLUMN: 75% (lg:col-span-9) -> Quick Metrics (Top) & Quick Links (Bottom) */}
-        <div className="lg:col-span-9 space-y-6 w-full">
-          {/* Quick Metrics: 3 tiles spanning the 75% container */}
-          <div className="grid grid-cols-3 gap-2.5 sm:gap-4">
-            {[
-              {
-                mobileTitle: "Attendance",
-                title: "Monthly Attendance",
-                value: "100%",
-                note: "0 Late Marks",
-                icon: CalendarCheck2,
-                color: "text-[#36B4FF]",
-              },
-              {
-                mobileTitle: "Leaves",
-                title: "Leave Balance",
-                value: "18 Days",
-                note: "12 Privilege, 6 Casual",
-                icon: CalendarDays,
-                color: "text-[#293381]",
-              },
-              {
-                mobileTitle: "Payslip",
-                title: "Latest Payslip",
-                value: "Oct 2026",
-                note: "Disbursed On Time",
-                icon: CreditCard,
-                color: "text-[#36B4FF]",
-              },
-            ].map((m) => (
-              <div
-                key={m.title}
-                className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-3 sm:p-5 shadow-card space-y-1 sm:space-y-2"
-              >
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] sm:text-xs font-semibold text-slate-500">
-                    <span className="sm:hidden">{m.mobileTitle}</span>
-                    <span className="hidden sm:inline">{m.title}</span>
-                  </span>
-                  <div className="w-6 h-6 sm:w-8 sm:h-8 rounded-lg bg-slate-50 dark:bg-slate-800 flex items-center justify-center flex-shrink-0">
-                    <m.icon className={`w-3.5 h-3.5 sm:w-4 sm:h-4 ${m.color}`} />
-                  </div>
-                </div>
-                <div className="text-base sm:text-2xl font-bold text-[#293381] dark:text-white">{m.value}</div>
-                <div className="text-[9px] sm:text-[11px] text-slate-400 truncate">{m.note}</div>
-              </div>
-            ))}
-          </div>
-
-          {/* Quick Links Section: 3x3 Grid directly under the 3 metrics */}
-          <div className="space-y-3">
+          {/* Celebration Section below Punch Now */}
+          <div className="pt-2 space-y-2.5">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <span className="w-2.5 h-2.5 rounded-full bg-[#36B4FF]" />
+                <Cake className="w-4 h-4 text-amber-500" />
                 <h2 className="text-sm font-bold uppercase tracking-wider text-[#293381] dark:text-slate-300">
-                  Quick Links
+                  Celebrations
                 </h2>
               </div>
-              <span className="text-xs text-slate-400 hidden sm:inline">
-                Fast navigation to employee self-service modules
-              </span>
+              <Link
+                href="/dash/celebrations"
+                className="text-[11px] font-semibold text-[#293381] dark:text-[#36B4FF] hover:underline"
+              >
+                View All
+              </Link>
             </div>
 
-            {/* 3x3 Grid for Quick Links (Clean, Title next to Icon) */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3.5 sm:gap-4">
-              {QUICK_LINKS.map((link) => (
-                <Link
-                  key={link.name}
-                  href={link.href}
-                  className="group relative bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-xl p-4 sm:p-5 shadow-card hover:border-[#36B4FF] hover:shadow-lg transition-all duration-300 flex flex-col justify-between min-h-[105px] sm:min-h-[110px] overflow-hidden"
-                >
-                  {/* Top-Right Decorative Card Corner Color Gradient */}
-                  <div
-                    className={`absolute -top-6 -right-6 w-28 h-28 bg-gradient-to-bl ${link.cardGradient} rounded-full blur-xl pointer-events-none opacity-40 group-hover:opacity-75 group-hover:scale-125 transition-all duration-300`}
-                  />
+            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-card space-y-3.5">
+              <div className="flex items-center gap-1.5 text-xs font-bold text-[#293381] dark:text-white">
+                <span>🎂</span>
+                <span>Birthday</span>
+              </div>
 
-                  <div className="relative z-10">
-                    <div className="flex items-center justify-between">
-                      {/* Icon container with Title next to it */}
-                      <div className="flex items-center gap-3 min-w-0">
-                        <div className="relative flex-shrink-0">
-                          <div
-                            className={`w-10 h-10 sm:w-11 sm:h-11 rounded-xl ${link.iconBg} border flex items-center justify-center group-hover:scale-105 transition-transform duration-200 shadow-sm`}
-                          >
-                            <link.icon className={`w-5 h-5 ${link.iconColor}`} />
-                          </div>
-                        </div>
-
-                        <h3 className="font-bold text-sm sm:text-base text-[#293381] dark:text-white group-hover:text-[#36B4FF] transition truncate">
-                          {link.name}
-                        </h3>
+              {/* Today */}
+              <div className="space-y-1.5">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400">
+                  Today
+                </p>
+                {todayBirthdays.length === 0 ? (
+                  <p className="text-xs text-slate-400">No birthdays today</p>
+                ) : (
+                  <div className="space-y-1.5">
+                    {todayBirthdays.slice(0, 2).map((p) => (
+                      <div
+                        key={p.id}
+                        className="flex items-center justify-between gap-2 text-xs bg-amber-50/60 dark:bg-amber-950/20 border border-amber-200/70 dark:border-amber-800/40 rounded-lg px-2.5 py-1.5"
+                      >
+                        <span className="font-semibold text-[#293381] dark:text-white truncate">
+                          {p.name}
+                        </span>
+                        <span className="text-[10px] font-semibold text-amber-600 dark:text-amber-400 flex-shrink-0">
+                          Today
+                        </span>
                       </div>
-
-                      <ArrowRight className="w-4 h-4 text-slate-300 group-hover:text-[#293381] dark:group-hover:text-[#36B4FF] transition-transform group-hover:translate-x-1 flex-shrink-0 ml-2" />
-                    </div>
+                    ))}
+                    {todayBirthdays.length > 2 && (
+                      <Link
+                        href="/dash/celebrations?tab=today"
+                        className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-[#293381] dark:text-[#36B4FF] hover:underline"
+                      >
+                        <span>View More</span>
+                        <ChevronRight className="w-3 h-3" />
+                      </Link>
+                    )}
                   </div>
+                )}
+              </div>
 
-                  <div className="relative z-10 mt-3 pt-2 sm:pt-2.5 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-[11px] font-medium text-slate-400 group-hover:text-[#293381] dark:group-hover:text-[#36B4FF] transition">
-                    <span>{link.tag}</span>
-                    <span className="font-semibold text-xs">Open →</span>
+              {/* Upcoming */}
+              <div className="space-y-1.5 pt-2 border-t border-slate-100 dark:border-slate-800">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  Upcoming
+                </p>
+                {upcomingBirthdays.length === 0 ? (
+                  <p className="text-xs text-slate-400">No upcoming birthdays</p>
+                ) : (
+                  <div className="space-y-1.5">
+                    {upcomingBirthdays.slice(0, 2).map((p) => (
+                      <div
+                        key={p.id}
+                        className="flex items-center justify-between gap-2 text-xs bg-slate-50 dark:bg-slate-800/50 border border-slate-200/70 dark:border-slate-700/60 rounded-lg px-2.5 py-1.5"
+                      >
+                        <span className="font-semibold text-slate-700 dark:text-slate-200 truncate">
+                          {p.name}
+                        </span>
+                        <span className="text-[10px] font-semibold text-[#293381] dark:text-[#36B4FF] flex-shrink-0">
+                          {p.displayDate}
+                        </span>
+                      </div>
+                    ))}
+                    {upcomingBirthdays.length > 2 && (
+                      <Link
+                        href="/dash/celebrations?tab=upcoming"
+                        className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-[#293381] dark:text-[#36B4FF] hover:underline"
+                      >
+                        <span>View More</span>
+                        <ChevronRight className="w-3 h-3" />
+                      </Link>
+                    )}
                   </div>
-                </Link>
-              ))}
+                )}
+              </div>
             </div>
           </div>
+        </div>
+
+        {/* CENTER COLUMN: 50% (lg:col-span-6) -> Team Feed */}
+        <div className="lg:col-span-6 w-full relative min-h-[480px]">
+          <div className="lg:absolute lg:inset-0 flex flex-col">
+            {/* Team Feed Section */}
+            <CompanyFeed
+              currentUserId={user?.id || user?.employeeId}
+              currentUserName={user?.name}
+              isAdmin={
+                user?.widestScope === "ORGANIZATION" ||
+                user?.roles?.includes("ADMIN") ||
+                user?.roles?.includes("SUPER_ADMIN")
+              }
+            />
+          </div>
+        </div>
+
+        {/* RIGHT COLUMN: 25% (lg:col-span-3) -> Quick Links (2-column grid) */}
+        <div className="lg:col-span-3 w-full">
+          <QuickLinksGrid
+            title="Quick Links"
+            subtitle="Fast navigation to employee self-service modules"
+            links={QUICK_LINKS}
+            columns={2}
+          />
         </div>
       </div>
     </div>
